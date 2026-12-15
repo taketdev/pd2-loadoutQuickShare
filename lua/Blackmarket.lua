@@ -205,7 +205,7 @@ function BM.read_skill_unlocks(skillset)
 	return unlocks
 end
 
-function BM.apply_skills_payload(payload, summary)
+function BM.apply_skills_payload(payload, summary, skillset_index)
 	summary = summary or summary_new()
 	local skt = managers.skilltree
 
@@ -214,12 +214,28 @@ function BM.apply_skills_payload(payload, summary)
 		return summary
 	end
 
+	skillset_index = tonumber(skillset_index)
+	if skillset_index and skillset_index > 0 then
+		local switch_data = skt._global.skill_switches and skt._global.skill_switches[skillset_index]
+		if not switch_data or not switch_data.unlocked then
+			mark_skipped(summary, "skillset", "locked")
+		elseif skt:get_selected_skill_switch() == skillset_index then
+			mark_applied(summary, "skillset")
+		else
+			local switched = skt:switch_skills(skillset_index)
+			if switched then
+				mark_applied(summary, "skillset")
+			else
+				mark_skipped(summary, "skillset", "switch_failed")
+			end
+		end
+	end
+
 	local unlocks = payload and payload.skill_unlocks
 	if type(unlocks) ~= "table" or #unlocks == 0 then
 		mark_skipped(summary, "skills", "no_unlock_data")
 		summary.notes[#summary.notes + 1] = "skills_need_lqs1_v3"
 	else
-		-- Overwrite the skill page already linked to this equipment set.
 		for tree_id in ipairs(tweak_data.skilltree.trees) do
 			skt:on_respec_tree(tree_id)
 		end
@@ -410,15 +426,16 @@ function BM.find_mask_slot(wanted)
 	return nil, "not_owned"
 end
 
-function BM.apply_equipment_payload(payload)
+function BM.apply_equipment_payload(payload, options)
 	local summary = summary_new()
 	local blm = managers.blackmarket
+	options = options or {}
 
 	if type(payload) ~= "table" or not blm then
 		return nil, "bad_payload"
 	end
 
-	BM.apply_skills_payload(payload, summary)
+	BM.apply_skills_payload(payload, summary, options.skillset_index)
 
 	local function try_weapon(key, category)
 		local wanted = payload[key]
@@ -562,11 +579,12 @@ function BM.apply_equipment_payload(payload)
 	return summary
 end
 
-function BM.apply_payload_to_profile(index, payload)
+function BM.apply_payload_to_profile(index, payload, options)
 	if not managers.multi_profile or not managers.blackmarket then
 		return nil, "no_managers"
 	end
 
+	options = options or {}
 	local mpm = managers.multi_profile
 	mpm:save_current()
 
@@ -578,8 +596,16 @@ function BM.apply_payload_to_profile(index, payload)
 	end
 
 	local ok, summary_or_err = pcall(function()
-		return BM.apply_equipment_payload(payload)
+		return BM.apply_equipment_payload(payload, options)
 	end)
+
+	-- Keep the equipment set linked to the skill page we just wrote.
+	if ok and options.skillset_index then
+		local profile = mpm:current_profile()
+		if profile then
+			profile.skillset = options.skillset_index
+		end
+	end
 
 	mpm:save_current()
 
