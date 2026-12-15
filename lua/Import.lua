@@ -38,8 +38,10 @@ function Import.decode_clipboard()
 	return payload, code
 end
 
-function Import.apply_to_profile(index, payload)
-	local summary, err = LQS.Blackmarket.apply_payload_to_profile(index, payload)
+function Import.apply_to_profile(index, payload, skillset_index)
+	local summary, err = LQS.Blackmarket.apply_payload_to_profile(index, payload, {
+		skillset_index = skillset_index
+	})
 	if not summary then
 		LQS.Dialogs.show_message(
 			managers.localization:text("lqs_import_title"),
@@ -50,7 +52,7 @@ function Import.apply_to_profile(index, payload)
 		return false
 	end
 
-	LQS:log("Imported loadout into profile " .. tostring(index))
+	LQS:log("Imported loadout into profile " .. tostring(index) .. " skillset " .. tostring(skillset_index))
 	LQS.Dialogs.show_message(
 		managers.localization:text("lqs_import_title"),
 		managers.localization:text("lqs_import_success_header", {
@@ -61,14 +63,15 @@ function Import.apply_to_profile(index, payload)
 	return true
 end
 
-function Import.confirm_and_apply(index, payload)
+function Import.confirm_and_apply(index, payload, skillset_index)
 	LQS.Dialogs.confirm(
 		managers.localization:text("lqs_import_title"),
 		managers.localization:text("lqs_import_overwrite_confirm", {
-			name = LQS.Dialogs.profile_label(index)
+			name = LQS.Dialogs.profile_label(index),
+			skillset = LQS.Dialogs.skillset_label(skillset_index)
 		}),
 		function()
-			Import.apply_to_profile(index, payload)
+			Import.apply_to_profile(index, payload, skillset_index)
 		end
 	)
 end
@@ -105,7 +108,13 @@ function Import.start()
 		managers.localization:text("lqs_import_title"),
 		managers.localization:text("lqs_import_pick_profile"),
 		function(index)
-			Import.confirm_and_apply(index, payload)
+			LQS.Dialogs.show_skillset_picker(
+				managers.localization:text("lqs_import_title"),
+				managers.localization:text("lqs_import_pick_skillset"),
+				function(skillset_index)
+					Import.confirm_and_apply(index, payload, skillset_index)
+				end
+			)
 		end
 	)
 end

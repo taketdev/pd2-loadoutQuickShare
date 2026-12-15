@@ -94,6 +94,78 @@ function Dialogs.confirm(title, text, on_yes)
 	end
 end
 
+function Dialogs.skillset_label(index)
+	local skt = managers.skilltree
+	local name = skt and skt.get_skill_switch_name and skt:get_skill_switch_name(index) or tostring(index)
+	local current = skt and skt.get_selected_skill_switch and skt:get_selected_skill_switch()
+	local switch_data = skt and skt._global and skt._global.skill_switches and skt._global.skill_switches[index]
+	local locked = switch_data and not switch_data.unlocked
+
+	if locked then
+		return managers.localization:text("lqs_skillset_locked_mark", {
+			name = name
+		})
+	end
+
+	if index == current then
+		return managers.localization:text("lqs_skillset_current_mark", {
+			name = name
+		})
+	end
+
+	return name
+end
+
+function Dialogs.show_skillset_picker(title, text, on_select)
+	if not managers.skilltree or not managers.skilltree._global or not managers.skilltree._global.skill_switches then
+		Dialogs.show_message(title, managers.localization:text("lqs_error_no_skillsets"))
+		return
+	end
+
+	if not managers.system_menu then
+		return
+	end
+
+	local dialog_id = "lqs_skillset_picker"
+	if managers.system_menu:is_active_by_id(dialog_id) then
+		managers.system_menu:close(dialog_id)
+	end
+
+	local dialog_data = {
+		title = title,
+		text = text,
+		button_list = {},
+		id = dialog_id
+	}
+
+	for i = 1, #managers.skilltree._global.skill_switches do
+		local index = i
+		local switch_data = managers.skilltree._global.skill_switches[index]
+		if switch_data and switch_data.unlocked then
+			table.insert(dialog_data.button_list, {
+				text = Dialogs.skillset_label(index),
+				callback_func = function()
+					if on_select then
+						on_select(index)
+					end
+				end
+			})
+		end
+	end
+
+	if #dialog_data.button_list == 0 then
+		Dialogs.show_message(title, managers.localization:text("lqs_error_no_skillsets"))
+		return
+	end
+
+	table.insert(dialog_data.button_list, {
+		text = managers.localization:text("lqs_cancel"),
+		cancel_button = true
+	})
+
+	managers.system_menu:show_buttons(dialog_data)
+end
+
 function Dialogs.show_profile_picker(title, text, on_select)
 	if not managers.multi_profile then
 		Dialogs.show_message(
