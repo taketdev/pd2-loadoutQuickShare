@@ -599,22 +599,32 @@ function BM.apply_payload_to_profile(index, payload, options)
 		return BM.apply_equipment_payload(payload, options)
 	end)
 
-	-- Keep the equipment set linked to the skill page we just wrote.
-	if ok and options.skillset_index then
-		local profile = mpm:current_profile()
-		if profile then
-			profile.skillset = options.skillset_index
+	if not ok then
+		if switched then
+			mpm:set_current_profile(previous)
 		end
+		return nil, tostring(summary_or_err)
 	end
 
-	mpm:save_current()
+	-- save_current() writes selected_skill_switch into profile.skillset.
+	-- Force the chosen skill page active, then link it to this equipment set.
+	local skillset_index = tonumber(options.skillset_index)
+	if skillset_index and skillset_index > 0 and managers.skilltree then
+		local skt = managers.skilltree
+		if skt:get_selected_skill_switch() ~= skillset_index then
+			skt:switch_skills(skillset_index)
+		end
+		mpm:save_current()
+		local profile = mpm:current_profile()
+		if profile then
+			profile.skillset = skillset_index
+		end
+	else
+		mpm:save_current()
+	end
 
 	if switched then
 		mpm:set_current_profile(previous)
-	end
-
-	if not ok then
-		return nil, tostring(summary_or_err)
 	end
 
 	return summary_or_err
