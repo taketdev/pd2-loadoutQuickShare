@@ -53,7 +53,13 @@ function Dialogs.show_message(title, text)
 	end
 end
 
-function Dialogs.confirm(title, text, on_yes)
+function Dialogs.confirm(title, text, on_yes, on_no)
+	local function run_no()
+		if on_no then
+			on_no()
+		end
+	end
+
 	if QuickMenu then
 		QuickMenu:new(title, text, {
 			{
@@ -66,7 +72,8 @@ function Dialogs.confirm(title, text, on_yes)
 			},
 			{
 				text = managers.localization:text("lqs_confirm_no"),
-				is_cancel_button = true
+				is_cancel_button = true,
+				callback = run_no
 			}
 		}, true)
 		return
@@ -87,7 +94,8 @@ function Dialogs.confirm(title, text, on_yes)
 				},
 				{
 					text = managers.localization:text("lqs_confirm_no"),
-					cancel_button = true
+					cancel_button = true,
+					callback_func = run_no
 				}
 			}
 		})
@@ -234,6 +242,23 @@ function Dialogs.format_import_summary(summary)
 		end
 	end
 
+	if summary.bought_attachments and #summary.bought_attachments > 0 then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = managers.localization:text("lqs_import_summary_bought_attachments", {
+			count = tostring(#summary.bought_attachments)
+		})
+		for _, entry in ipairs(summary.bought_attachments) do
+			lines[#lines + 1] = "- [" .. tostring(entry.weapon_key) .. "] " .. tostring(entry.name or entry.part_id)
+		end
+	end
+
+	if summary.installed_attachments and #summary.installed_attachments > 0 then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = managers.localization:text("lqs_import_summary_installed_attachments", {
+			count = tostring(#summary.installed_attachments)
+		})
+	end
+
 	if summary.missing_attachments and #summary.missing_attachments > 0 then
 		lines[#lines + 1] = ""
 		lines[#lines + 1] = managers.localization:text("lqs_import_summary_missing_attachments", {
@@ -247,7 +272,6 @@ function Dialogs.format_import_summary(summary)
 				price = tostring(price)
 			})
 		end
-		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachments_hint")
 	end
 
 	if summary.notes and #summary.notes > 0 then
@@ -281,6 +305,32 @@ function Dialogs.format_missing_attachments_preview(missing)
 		})
 	end
 
-	lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachments_hint")
+	return table.concat(lines, "\n")
+end
+
+function Dialogs.format_buy_attachments_prompt(missing)
+	missing = missing or {}
+	local total = LQS.Blackmarket.missing_attachments_total_price(missing)
+	local cash = LQS.Blackmarket.cash_total()
+	local lines = {
+		managers.localization:text("lqs_import_buy_attachments_prompt", {
+			count = tostring(#missing),
+			total = tostring(total),
+			cash = tostring(cash)
+		})
+	}
+
+	for _, entry in ipairs(missing) do
+		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_line", {
+			weapon = tostring(entry.weapon_key),
+			name = tostring(entry.name or entry.part_id),
+			price = tostring(tonumber(entry.price) or 0)
+		})
+	end
+
+	if cash < total then
+		lines[#lines + 1] = managers.localization:text("lqs_import_buy_attachments_cant_afford")
+	end
+
 	return table.concat(lines, "\n")
 end

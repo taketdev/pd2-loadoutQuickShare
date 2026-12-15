@@ -1,4 +1,4 @@
--- Loadout import (equipment + skills/perk deck + attachment ownership)
+-- Loadout import (equipment + skills + optional attachment purchase)
 LQS = LQS or {}
 LQS.Import = LQS.Import or {}
 
@@ -38,9 +38,10 @@ function Import.decode_clipboard()
 	return payload, code
 end
 
-function Import.apply_to_profile(index, payload, skillset_index)
+function Import.apply_to_profile(index, payload, skillset_index, buy_missing)
 	local summary, err = LQS.Blackmarket.apply_payload_to_profile(index, payload, {
-		skillset_index = skillset_index
+		skillset_index = skillset_index,
+		buy_missing = buy_missing == true
 	})
 	if not summary then
 		LQS.Dialogs.show_message(
@@ -52,7 +53,7 @@ function Import.apply_to_profile(index, payload, skillset_index)
 		return false
 	end
 
-	LQS:log("Imported loadout into profile " .. tostring(index) .. " skillset " .. tostring(skillset_index))
+	LQS:log("Imported loadout into profile " .. tostring(index) .. " skillset " .. tostring(skillset_index) .. " buy_missing=" .. tostring(buy_missing))
 	LQS.Dialogs.show_message(
 		managers.localization:text("lqs_import_title"),
 		managers.localization:text("lqs_import_success_header", {
@@ -61,6 +62,28 @@ function Import.apply_to_profile(index, payload, skillset_index)
 	)
 
 	return true
+end
+
+function Import.ask_buy_then_apply(index, payload, skillset_index, missing)
+	local total = LQS.Blackmarket.missing_attachments_total_price(missing)
+	local cash = LQS.Blackmarket.cash_total()
+
+	if cash < total then
+		-- Not enough cash: import without purchases; summary lists what stayed missing.
+		Import.apply_to_profile(index, payload, skillset_index, false)
+		return
+	end
+
+	LQS.Dialogs.confirm(
+		managers.localization:text("lqs_import_buy_title"),
+		LQS.Dialogs.format_buy_attachments_prompt(missing),
+		function()
+			Import.apply_to_profile(index, payload, skillset_index, true)
+		end,
+		function()
+			Import.apply_to_profile(index, payload, skillset_index, false)
+		end
+	)
 end
 
 function Import.confirm_and_apply(index, payload, skillset_index)
@@ -76,7 +99,11 @@ function Import.confirm_and_apply(index, payload, skillset_index)
 		managers.localization:text("lqs_import_title"),
 		confirm_text,
 		function()
-			Import.apply_to_profile(index, payload, skillset_index)
+			if #missing > 0 then
+				Import.ask_buy_then_apply(index, payload, skillset_index, missing)
+			else
+				Import.apply_to_profile(index, payload, skillset_index, false)
+			end
 		end
 	)
 end
