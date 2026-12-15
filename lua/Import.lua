@@ -1,4 +1,4 @@
--- Loadout import (equipment basis in v0.4; skills in v0.5)
+-- Loadout import (equipment + skills/perk deck)
 LQS = LQS or {}
 LQS.Import = LQS.Import or {}
 
@@ -50,7 +50,7 @@ function Import.apply_to_profile(index, payload)
 		return false
 	end
 
-	LQS:log("Imported equipment into profile " .. tostring(index))
+	LQS:log("Imported loadout into profile " .. tostring(index))
 	LQS.Dialogs.show_message(
 		managers.localization:text("lqs_import_title"),
 		managers.localization:text("lqs_import_success_header", {

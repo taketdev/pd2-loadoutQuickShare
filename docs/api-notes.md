@@ -16,9 +16,9 @@ Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game 
 
 ### Skilltree
 - `managers.skilltree:get_tree_progress_new(tree, switch_data)`
-- `managers.skilltree._global.skill_switches[skillset]`
-- Perk deck tier from `specializations[deck].tiers.current_tier` (global progress)
-- Full skill apply path still TBD in v0.5
+- `managers.skilltree._global.skill_switches[skillset].skills[skill_id].unlocked`
+- Apply path: `on_respec_tree` → `unlock` + `spend_points` + `_set_points_spent`
+- Perk deck: `set_current_specialization(deck)` (local tier progress kept)
 
 ### Blackmarket / outfit
 - `managers.blackmarket:outfit_string()`

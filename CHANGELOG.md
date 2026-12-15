@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0] - Unreleased
+
+### Added
+- Export of concrete skill unlocks (`skill_unlocks`)
+- Import applies skill page via respec + vanilla unlock/spend
+- Perk deck selection switch on import
+
+### Changed
+- LQS1 format version `3` (still reads `2`; skills need a fresh export)
+
+### Notes
+- Perk card progress stays local (no free perk tiers)
+- Not enough skill points / locked tiers are skipped and listed in the summary
+
 ## [0.4.0] - Unreleased
 
 ### Added
@@ -9,7 +23,6 @@
 - Import summary dialog (applied / skipped / notes)
 
 ### Notes
-- Skills and perk deck are intentionally not applied yet (v0.5)
 - Missing weapon platforms are skipped; attachment buy flow comes in v0.6/v0.7
 - Crafted inventory items are never deleted
 
