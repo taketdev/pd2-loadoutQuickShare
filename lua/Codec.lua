@@ -8,7 +8,7 @@ LQS.Codec = LQS.Codec or {}
 local Codec = LQS.Codec
 
 Codec.PREFIX = "LQS1:"
-Codec.FORMAT_VERSION = 1
+Codec.FORMAT_VERSION = 2
 
 local FLAG = {
 	character = 0,
@@ -361,17 +361,22 @@ local function read_weapon(r, list)
 	return weapon
 end
 
+local function mask_part_id(value)
+	if type(value) == "table" then
+		return value.id
+	end
+
+	return value
+end
+
 local function write_mask(w, st, mask)
 	write_str_index(w, st, mask.mask_id)
 
 	local blueprint = mask.blueprint or {}
-	local pattern = blueprint.pattern
-	local material = blueprint.material
-	local color = blueprint.color
-
-	write_str_index(w, st, type(pattern) == "table" and pattern.id or pattern)
-	write_str_index(w, st, type(material) == "table" and material.id or material)
-	write_str_index(w, st, type(color) == "table" and color.id or color)
+	write_str_index(w, st, mask_part_id(blueprint.pattern))
+	write_str_index(w, st, mask_part_id(blueprint.material))
+	write_str_index(w, st, mask_part_id(blueprint.color_a or blueprint.color))
+	write_str_index(w, st, mask_part_id(blueprint.color_b))
 end
 
 local function read_mask(r, list)
@@ -390,9 +395,14 @@ local function read_mask(r, list)
 		return nil, e3
 	end
 
-	local color, e4 = read_str_index(r, list)
+	local color_a, e4 = read_str_index(r, list)
 	if e4 then
 		return nil, e4
+	end
+
+	local color_b, e5 = read_str_index(r, list)
+	if e5 then
+		return nil, e5
 	end
 
 	local blueprint = {}
@@ -402,8 +412,11 @@ local function read_mask(r, list)
 	if material then
 		blueprint.material = { id = material }
 	end
-	if color then
-		blueprint.color = { id = color }
+	if color_a then
+		blueprint.color_a = { id = color_a }
+	end
+	if color_b then
+		blueprint.color_b = { id = color_b }
 	end
 
 	return {
@@ -454,7 +467,8 @@ function Codec.fixture_payload()
 		},
 		specialization = {
 			deck = 12,
-			tier = 9
+			tier = 9,
+			skillset = 1
 		},
 		primary = {
 			factory_id = "wpn_fps_ass_m4",
@@ -486,7 +500,8 @@ function Codec.fixture_payload()
 			blueprint = {
 				pattern = { id = "pattern_splat1" },
 				material = { id = "matte" },
-				color = { id = "black" }
+				color_a = { id = "black" },
+				color_b = { id = "red" }
 			}
 		},
 		deployable = "doctor_bag",
@@ -528,6 +543,7 @@ function Codec.encode(payload)
 		mark("specialization")
 		writer_u8(body, payload.specialization.deck or 0)
 		writer_u8(body, payload.specialization.tier or 0)
+		writer_u8(body, payload.specialization.skillset or 0)
 	end
 
 	if type(payload.primary) == "table" then
@@ -671,16 +687,21 @@ function Codec.decode(code)
 
 	if need("specialization") then
 		local deck, e1 = reader_u8(r)
-		if not deck then
+		if e1 then
 			return nil, e1
 		end
 		local tier, e2 = reader_u8(r)
-		if not tier then
+		if e2 then
 			return nil, e2
+		end
+		local skillset, e3 = reader_u8(r)
+		if e3 then
+			return nil, e3
 		end
 		payload.specialization = {
 			deck = deck,
-			tier = tier
+			tier = tier,
+			skillset = skillset
 		}
 	end
 

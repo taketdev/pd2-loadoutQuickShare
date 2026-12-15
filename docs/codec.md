@@ -8,7 +8,7 @@ LQS1:<url-safe-base64>
 
 ## Binary layout
 
-1. `u8` format version (`1`)
+1. `u8` format version (`2`)
 2. `u16` section flags
 3. Local string table:
    - `u16` count
@@ -21,7 +21,7 @@ LQS1:<url-safe-base64>
 |-----|--------|
 | 0 | character |
 | 1 | skills (15 x u8) |
-| 2 | specialization (deck u8, tier u8) |
+| 2 | specialization (deck u8, tier u8, skillset u8) |
 | 3 | primary weapon |
 | 4 | secondary weapon |
 | 5 | melee |
@@ -44,7 +44,7 @@ LQS1:<url-safe-base64>
 
 ### Mask block
 
-- mask_id, pattern id, material id, color id (each `u16` str index)
+- mask_id, pattern id, material id, color_a id, color_b id (each `u16` str index)
 
 ## Why a local string table?
 
