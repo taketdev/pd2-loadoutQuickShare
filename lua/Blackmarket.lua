@@ -105,7 +105,9 @@ local function summary_new()
 		applied = {},
 		skipped = {},
 		notes = {},
-		missing_attachments = {}
+		missing_attachments = {},
+		bought_attachments = {},
+		installed_attachments = {}
 	}
 end
 
@@ -494,6 +496,129 @@ function BM.collect_missing_attachments(payload)
 	return missing
 end
 
+function BM.missing_attachments_total_price(missing)
+	local total = 0
+	for _, entry in ipairs(missing or {}) do
+		total = total + (tonumber(entry.price) or 0)
+	end
+	return total
+end
+
+function BM.cash_total()
+	if managers.money and managers.money.total then
+		return managers.money:total() or 0
+	end
+	return 0
+end
+
+function BM.find_part_inventory_global_value(part_id)
+	local preferred = BM.part_global_value(part_id)
+	local blm = managers.blackmarket
+	if not blm then
+		return preferred
+	end
+
+	if blm:get_item_amount(preferred, "weapon_mods", part_id, true) > 0 then
+		return preferred
+	end
+
+	local inventory = blm._global and blm._global.inventory or {}
+	for global_value, _ in pairs(inventory) do
+		if blm:get_item_amount(global_value, "weapon_mods", part_id, true) > 0 then
+			return global_value
+		end
+	end
+
+	return preferred
+end
+
+function BM.install_weapon_part(category, slot, part_id, buy_if_missing)
+	local blm = managers.blackmarket
+	local crafted = blm and blm:get_crafted_category_slot(category, slot)
+	if not crafted then
+		return false, "no_weapon"
+	end
+
+	if table.contains(crafted.blueprint or {}, part_id) then
+		return true, "already"
+	end
+
+	if BM.is_default_part(crafted.factory_id, part_id) then
+		return true, "default"
+	end
+
+	local owned = BM.is_part_owned(part_id)
+	local global_value = owned and BM.find_part_inventory_global_value(part_id) or BM.part_global_value(part_id)
+
+	if not owned then
+		if not buy_if_missing then
+			return false, "not_owned"
+		end
+
+		local price = BM.part_modify_price(crafted.weapon_id, part_id, global_value)
+		if BM.cash_total() < price then
+			return false, "cant_afford"
+		end
+
+		blm:add_to_inventory(global_value, "weapon_mods", part_id, true)
+		blm:buy_and_modify_weapon(category, slot, global_value, part_id, false, false)
+		return true, "bought"
+	end
+
+	blm:buy_and_modify_weapon(category, slot, global_value, part_id, true, false)
+	return true, "installed"
+end
+
+function BM.apply_weapon_blueprint(category, slot, wanted, buy_missing, summary, weapon_key)
+	summary = summary or summary_new()
+	summary.bought_attachments = summary.bought_attachments or {}
+	summary.installed_attachments = summary.installed_attachments or {}
+
+	if type(wanted) ~= "table" or not wanted.blueprint then
+		return summary
+	end
+
+	for _, part_id in ipairs(wanted.blueprint) do
+		if not BM.is_default_part(wanted.factory_id, part_id) then
+			local ok, reason = BM.install_weapon_part(category, slot, part_id, buy_missing)
+			if ok then
+				if reason == "bought" then
+					summary.bought_attachments[#summary.bought_attachments + 1] = {
+						weapon_key = weapon_key,
+						part_id = part_id,
+						name = BM.part_display_name(part_id)
+					}
+				elseif reason == "installed" then
+					summary.installed_attachments[#summary.installed_attachments + 1] = {
+						weapon_key = weapon_key,
+						part_id = part_id,
+						name = BM.part_display_name(part_id)
+					}
+				end
+			elseif reason == "not_owned" or reason == "cant_afford" then
+				local weapon_id = managers.weapon_factory:get_weapon_id_by_factory_id(wanted.factory_id)
+				local global_value = BM.part_global_value(part_id)
+				summary.missing_attachments[#summary.missing_attachments + 1] = {
+					part_id = part_id,
+					weapon_key = weapon_key,
+					factory_id = wanted.factory_id,
+					weapon_id = weapon_id,
+					global_value = global_value,
+					price = BM.part_modify_price(weapon_id, part_id, global_value),
+					name = BM.part_display_name(part_id),
+					currency = "cash",
+					reason = reason
+				}
+				mark_skipped(summary, weapon_key .. "_attachment", reason)
+			else
+				mark_skipped(summary, weapon_key .. "_attachment", reason or "failed")
+			end
+		end
+	end
+
+	return summary
+end
+
 function BM.find_weapon_slot(category, wanted)
 	if type(wanted) ~= "table" or not wanted.factory_id then
 		return nil, "missing_data"
@@ -573,23 +698,13 @@ function BM.apply_equipment_payload(payload, options)
 			return
 		end
 
-		if match == "factory_only" then
-			mark_applied(summary, key .. "_partial")
-			local analysis = BM.analyze_weapon_attachments(key, wanted)
-			if #analysis.missing > 0 then
-				mark_skipped(summary, key .. "_attachments", "missing_" .. tostring(#analysis.missing))
-				for _, entry in ipairs(analysis.missing) do
-					summary.missing_attachments[#summary.missing_attachments + 1] = entry
-				end
-			else
-				mark_skipped(summary, key .. "_attachments", "blueprint_mismatch")
-			end
-		else
-			mark_applied(summary, key)
-		end
+		mark_applied(summary, key)
+		BM.apply_weapon_blueprint(category, slot, wanted, options.buy_missing == true, summary, key)
 	end
 
 	summary.missing_attachments = summary.missing_attachments or {}
+	summary.bought_attachments = summary.bought_attachments or {}
+	summary.installed_attachments = summary.installed_attachments or {}
 	try_weapon("primary", "primaries")
 	try_weapon("secondary", "secondaries")
 
