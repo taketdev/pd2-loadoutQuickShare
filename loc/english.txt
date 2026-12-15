@@ -20,8 +20,17 @@
 
 	"lqs_export_title": "Export loadout",
 	"lqs_import_title": "Import loadout",
-	"lqs_export_stub_text": "Export is not implemented yet (coming in v0.3).",
+	"lqs_export_pick_profile": "Choose which equipment set to export.",
+	"lqs_export_success": "Copied share code for:\n$name;\n\nLength: $length; characters",
+	"lqs_export_failed": "Export failed: $error;",
 	"lqs_import_stub_text": "Import is not implemented yet (coming in v0.4).",
 
-	"lqs_ok": "OK"
+	"lqs_profile_fallback": "Profile $index;",
+	"lqs_profile_current_mark": "$name; (current)",
+
+	"lqs_error_no_multi_profile": "Equipment sets are not available yet. Open the inventory once and try again.",
+	"lqs_error_not_ready": "Blackmarket data is not ready yet. Wait for the main menu to finish loading.",
+
+	"lqs_ok": "OK",
+	"lqs_cancel": "Cancel"
 }
