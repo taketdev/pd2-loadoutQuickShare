@@ -1,4 +1,4 @@
--- Blackmarket / profile read helpers
+-- Blackmarket / profile read+apply helpers
 LQS = LQS or {}
 LQS.Blackmarket = LQS.Blackmarket or {}
 
@@ -74,6 +74,54 @@ local function mask_from_crafted(crafted)
 	end
 
 	return out
+end
+
+local function blueprint_equal(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return false
+	end
+
+	if #a ~= #b then
+		return false
+	end
+
+	local counts = {}
+	for _, part_id in ipairs(a) do
+		counts[part_id] = (counts[part_id] or 0) + 1
+	end
+
+	for _, part_id in ipairs(b) do
+		if not counts[part_id] or counts[part_id] < 1 then
+			return false
+		end
+		counts[part_id] = counts[part_id] - 1
+	end
+
+	return true
+end
+
+local function summary_new()
+	return {
+		applied = {},
+		skipped = {},
+		notes = {}
+	}
+end
+
+local function mark_applied(summary, key)
+	summary.applied[#summary.applied + 1] = key
+end
+
+local function mark_skipped(summary, key, reason)
+	summary.skipped[#summary.skipped + 1] = {
+		key = key,
+		reason = reason
+	}
+end
+
+local function is_unlocked_table(group, id)
+	local data = Global.blackmarket_manager and Global.blackmarket_manager[group] and Global.blackmarket_manager[group][id]
+	return data and data.unlocked
 end
 
 function BM.get_preferred_character()
@@ -182,4 +230,238 @@ function BM.payload_from_profile(index)
 	end
 
 	return payload
+end
+
+function BM.find_weapon_slot(category, wanted)
+	if type(wanted) ~= "table" or not wanted.factory_id then
+		return nil, "missing_data"
+	end
+
+	local crafted_items = managers.blackmarket:get_crafted_category(category)
+	if type(crafted_items) ~= "table" then
+		return nil, "no_crafted"
+	end
+
+	local factory_match = nil
+
+	for slot, crafted in pairs(crafted_items) do
+		if type(crafted) == "table" and crafted.factory_id == wanted.factory_id then
+			if blueprint_equal(crafted.blueprint, wanted.blueprint or {}) then
+				return slot, "exact"
+			end
+
+			if not factory_match then
+				factory_match = slot
+			end
+		end
+	end
+
+	if factory_match then
+		return factory_match, "factory_only"
+	end
+
+	return nil, "not_owned"
+end
+
+function BM.find_mask_slot(wanted)
+	if type(wanted) ~= "table" or not wanted.mask_id then
+		return nil, "missing_data"
+	end
+
+	local crafted_items = managers.blackmarket:get_crafted_category("masks")
+	if type(crafted_items) ~= "table" then
+		return nil, "no_crafted"
+	end
+
+	for slot, crafted in pairs(crafted_items) do
+		if type(crafted) == "table" and crafted.mask_id == wanted.mask_id then
+			return slot, "mask_id"
+		end
+	end
+
+	return nil, "not_owned"
+end
+
+function BM.apply_equipment_payload(payload)
+	local summary = summary_new()
+	local blm = managers.blackmarket
+
+	if type(payload) ~= "table" or not blm then
+		return nil, "bad_payload"
+	end
+
+	summary.notes[#summary.notes + 1] = "skills_deferred"
+
+	local function try_weapon(key, category)
+		local wanted = payload[key]
+		if not wanted then
+			return
+		end
+
+		local slot, match = BM.find_weapon_slot(category, wanted)
+		if not slot then
+			mark_skipped(summary, key, match or "not_owned")
+			return
+		end
+
+		local ok = blm:equip_weapon(category, slot, true)
+		if ok == false then
+			mark_skipped(summary, key, "equip_failed")
+			return
+		end
+
+		if match == "factory_only" then
+			mark_applied(summary, key .. "_partial")
+			mark_skipped(summary, key .. "_attachments", "blueprint_mismatch")
+		else
+			mark_applied(summary, key)
+		end
+	end
+
+	try_weapon("primary", "primaries")
+	try_weapon("secondary", "secondaries")
+
+	if payload.mask then
+		local slot, match = BM.find_mask_slot(payload.mask)
+		if slot then
+			blm:equip_mask(slot)
+			mark_applied(summary, "mask")
+			if match ~= "exact" then
+				summary.notes[#summary.notes + 1] = "mask_cosmetics_ignored"
+			end
+		else
+			mark_skipped(summary, "mask", match or "not_owned")
+		end
+	end
+
+	if payload.melee then
+		if is_unlocked_table("melee_weapons", payload.melee) then
+			blm:equip_melee_weapon(payload.melee)
+			mark_applied(summary, "melee")
+		else
+			mark_skipped(summary, "melee", "locked")
+		end
+	end
+
+	if payload.grenade then
+		if is_unlocked_table("grenades", payload.grenade) then
+			blm:equip_grenade(payload.grenade)
+			mark_applied(summary, "grenade")
+		else
+			mark_skipped(summary, "grenade", "locked")
+		end
+	end
+
+	if payload.armor then
+		if is_unlocked_table("armors", payload.armor) then
+			blm:equip_armor(payload.armor)
+			mark_applied(summary, "armor")
+		else
+			mark_skipped(summary, "armor", "locked")
+		end
+	end
+
+	if payload.armor_skin and blm.set_equipped_armor_skin then
+		local ok, err = pcall(function()
+			blm:set_equipped_armor_skin(payload.armor_skin)
+		end)
+		if ok then
+			mark_applied(summary, "armor_skin")
+		else
+			mark_skipped(summary, "armor_skin", tostring(err))
+		end
+	end
+
+	if payload.deployable then
+		local ok, err = pcall(function()
+			blm:equip_deployable({
+				target_slot = 1,
+				name = payload.deployable
+			}, true)
+		end)
+		if ok then
+			mark_applied(summary, "deployable")
+		else
+			mark_skipped(summary, "deployable", tostring(err))
+		end
+	end
+
+	if payload.secondary_deployable then
+		local ok, err = pcall(function()
+			blm:equip_deployable({
+				target_slot = 2,
+				name = payload.secondary_deployable
+			}, true)
+		end)
+		if ok then
+			mark_applied(summary, "secondary_deployable")
+		else
+			mark_skipped(summary, "secondary_deployable", tostring(err))
+		end
+	end
+
+	if payload.player_style and blm.set_equipped_player_style then
+		local ok, err = pcall(function()
+			blm:set_equipped_player_style(payload.player_style)
+			if payload.suit_variation and blm.set_suit_variations then
+				local variations = blm.get_suit_variations and blm:get_suit_variations() or {}
+				variations[payload.player_style] = payload.suit_variation
+				blm:set_suit_variations(variations)
+			end
+		end)
+		if ok then
+			mark_applied(summary, "player_style")
+		else
+			mark_skipped(summary, "player_style", tostring(err))
+		end
+	end
+
+	if payload.glove_id and blm.set_equipped_glove_id then
+		local ok, err = pcall(function()
+			blm:set_equipped_glove_id(payload.glove_id)
+		end)
+		if ok then
+			mark_applied(summary, "glove_id")
+		else
+			mark_skipped(summary, "glove_id", tostring(err))
+		end
+	end
+
+	if MenuCallbackHandler and MenuCallbackHandler._update_outfit_information then
+		MenuCallbackHandler:_update_outfit_information()
+	end
+
+	return summary
+end
+
+function BM.apply_payload_to_profile(index, payload)
+	if not managers.multi_profile or not managers.blackmarket then
+		return nil, "no_managers"
+	end
+
+	local mpm = managers.multi_profile
+	mpm:save_current()
+
+	local previous = mpm:current_profile_index()
+	local switched = previous ~= index
+
+	if switched then
+		mpm:set_current_profile(index)
+	end
+
+	local ok, summary_or_err = pcall(function()
+		return BM.apply_equipment_payload(payload)
+	end)
+
+	mpm:save_current()
+
+	if switched then
+		mpm:set_current_profile(previous)
+	end
+
+	if not ok then
+		return nil, tostring(summary_or_err)
+	end
+
+	return summary_or_err
 end
