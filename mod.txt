@@ -1,0 +1,13 @@
+{
+	"name": "Loadout Quick Share",
+	"description": "Share complete PAYDAY 2 loadouts via a compact clipboard code.",
+	"author": "tasta",
+	"version": "0.1.0",
+	"blt_version": 2,
+	"pre_hooks": [
+		{
+			"hook_id": "lib/entry",
+			"script_path": "menu/menu.lua"
+		}
+	]
+}
