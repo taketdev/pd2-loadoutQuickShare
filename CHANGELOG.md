@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0] - Unreleased
+
+### Added
+- Import from clipboard (`LQS1:` code)
+- Target profile picker with overwrite confirmation
+- Equipment apply with skip fallbacks (weapons/mask/melee/grenade/armor/deployables/style/gloves)
+- Import summary dialog (applied / skipped / notes)
+
+### Notes
+- Skills and perk deck are intentionally not applied yet (v0.5)
+- Missing weapon platforms are skipped; attachment buy flow comes in v0.6/v0.7
+- Crafted inventory items are never deleted
+
 ## [0.3.0] - Unreleased
 
 ### Added

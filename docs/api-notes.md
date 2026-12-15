@@ -40,3 +40,16 @@ Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game 
 
 ### Crafted inventory
 - `managers.blackmarket:get_crafted_category_slot(category, slot)` for `primaries` / `secondaries` / `masks`
+- `managers.blackmarket:get_crafted_category(category)`
+
+### Equip (used by import v0.4)
+- `equip_weapon(category, slot, skip_outfit)`
+- `equip_mask(slot)`
+- `equip_melee_weapon(id)` / `equip_grenade(id)` / `equip_armor(id)`
+- `equip_deployable({ target_slot = n, name = id }, loading)`
+- `set_equipped_armor_skin` / `set_equipped_player_style` / `set_suit_variations` / `set_equipped_glove_id`
+
+### Import safety
+- Temporarily switches to the target multi-profile, applies equipment, `save_current()`, then restores the previous profile
+- Does not delete crafted weapons; missing platforms are skipped
+
