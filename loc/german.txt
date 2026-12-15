@@ -25,7 +25,11 @@
 	"lqs_export_failed": "Export fehlgeschlagen: $error;",
 
 	"lqs_import_pick_profile": "Wähle das Equipment-Set, das den Import erhalten soll.",
-	"lqs_import_overwrite_confirm": "Equipment-Set überschreiben:\n$name;\n\nEquipment und die verknüpfte Skill-Seite werden ersetzt.\nPerk-Deck wird umgestellt; dein lokaler Perk-Fortschritt bleibt.\nVorhandene Crafted-Waffen werden nicht gelöscht.",
+	"lqs_import_pick_skillset": "Wähle die Skill-Seite, die überschrieben werden soll.",
+	"lqs_import_overwrite_confirm": "Equipment-Set überschreiben:\n$name;\n\nSkill-Seite:\n$skillset;\n\nPerk-Deck wird umgestellt; dein lokaler Perk-Fortschritt bleibt.\nVorhandene Crafted-Waffen werden nicht gelöscht.",
+	"lqs_skillset_current_mark": "$name; (aktuell)",
+	"lqs_skillset_locked_mark": "$name; (gesperrt)",
+	"lqs_error_no_skillsets": "Keine freigeschalteten Skill-Seiten gefunden.",
 	"lqs_import_bad_clipboard": "Kein gültiger LQS1-Code in der Zwischenablage.\nKopiere zuerst einen Share-Code.\n\n($error;)",
 	"lqs_import_failed": "Import fehlgeschlagen: $error;",
 	"lqs_import_success_header": "Import fertig für:\n$name;",

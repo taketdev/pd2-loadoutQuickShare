@@ -6,6 +6,7 @@
 - Export of concrete skill unlocks (`skill_unlocks`)
 - Import applies skill page via respec + vanilla unlock/spend
 - Perk deck selection switch on import
+- Import asks which skill set page to overwrite, then switches to it
 
 ### Changed
 - LQS1 format version `3` (still reads `2`; skills need a fresh export)
