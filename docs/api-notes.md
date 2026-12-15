@@ -1,5 +1,7 @@
 # API notes (runtime discoveries)
 
+See also `docs/codec.md` for the LQS1 binary layout.
+
 Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game or via hooks before relying on them.
 
 ## Known from local mods / docs
