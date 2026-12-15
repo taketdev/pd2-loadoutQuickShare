@@ -9,9 +9,16 @@ Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game 
 ### Multi-profile
 - `managers.multi_profile:profile_count()`
 - `managers.multi_profile:current_profile_index()`
-- `managers.multi_profile:profile_name(i)`
+- `managers.multi_profile:profile(i)` / optional `profile_name(i)`
 - `managers.multi_profile:set_current_profile(i)`
-- `save_current` / `load_current` (confirm signatures at runtime)
+- `save_current()` / `load_current()`
+- Profile fields used by export: `primary`, `secondary`, `melee`, `throwable`, `deployable`, `deployable_secondary`, `armor`, `armor_skin`, `player_style`, `suit_variations`, `glove_id`, `skillset`, `perk_deck`, `mask` (slot indices / ids)
+
+### Skilltree
+- `managers.skilltree:get_tree_progress_new(tree, switch_data)`
+- `managers.skilltree._global.skill_switches[skillset]`
+- Perk deck tier from `specializations[deck].tiers.current_tier` (global progress)
+- Full skill apply path still TBD in v0.5
 
 ### Blackmarket / outfit
 - `managers.blackmarket:outfit_string()`
@@ -31,6 +38,5 @@ Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game 
 ### Continental Coins / weapon mod purchase
 - TBD in v0.6–v0.7 (must use vanilla buy path, never raw balance edits)
 
-### Skilltree
-- Outfit field: `skills.skills`, `skills.specializations`
-- Apply path TBD in v0.5
+### Crafted inventory
+- `managers.blackmarket:get_crafted_category_slot(category, slot)` for `primaries` / `secondaries` / `masks`

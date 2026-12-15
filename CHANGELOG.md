@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0] - Unreleased
+
+### Added
+- Export flow: pick equipment set, build payload, encode LQS1, copy to clipboard
+- Profile picker dialog helpers
+- Blackmarket helpers to read crafted weapons/masks and skill points without switching profiles
+
+### Changed
+- LQS1 format version `2`: mask uses `color_a`/`color_b`, specialization also stores skillset
+
 ## [0.2.0] - Unreleased
 
 ### Added
