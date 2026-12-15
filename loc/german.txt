@@ -7,6 +7,12 @@
 	"lqs_button_import_title": "Loadout importieren",
 	"lqs_button_import_desc": "Einen Share-Code einfügen und auf ein gewähltes Profil anwenden.",
 
+	"lqs_button_codec_test_title": "LQS1-Codec testen",
+	"lqs_button_codec_test_desc": "Beispiel-Loadout kodieren und dekodieren, um das Share-Format zu prüfen.",
+	"lqs_codec_test_title": "LQS1-Codec-Test",
+	"lqs_codec_test_ok": "Roundtrip OK.\nCode-Länge: $length;\nBeispiel: $sample;",
+	"lqs_codec_test_fail": "Roundtrip fehlgeschlagen: $error;",
+
 	"lqs_keybind_export_title": "Hotkey: Loadout exportieren",
 	"lqs_keybind_export_desc": "Tastenkürzel zum Starten des Exports.",
 	"lqs_keybind_import_title": "Hotkey: Loadout importieren",

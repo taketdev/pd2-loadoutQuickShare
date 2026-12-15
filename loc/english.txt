@@ -7,6 +7,12 @@
 	"lqs_button_import_title": "Import loadout",
 	"lqs_button_import_desc": "Paste a share code and apply it to a chosen profile.",
 
+	"lqs_button_codec_test_title": "Test LQS1 codec",
+	"lqs_button_codec_test_desc": "Encode and decode a sample loadout to verify the share code format.",
+	"lqs_codec_test_title": "LQS1 codec test",
+	"lqs_codec_test_ok": "Roundtrip OK.\nCode length: $length;\nSample: $sample;",
+	"lqs_codec_test_fail": "Roundtrip failed: $error;",
+
 	"lqs_keybind_export_title": "Export loadout keybind",
 	"lqs_keybind_export_desc": "Hotkey to start exporting a loadout.",
 	"lqs_keybind_import_title": "Import loadout keybind",
