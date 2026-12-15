@@ -24,6 +24,17 @@
 			"size": 16
 		},
 		{
+			"type": "button",
+			"id": "lqs_button_codec_test",
+			"title": "lqs_button_codec_test_title",
+			"description": "lqs_button_codec_test_desc",
+			"callback": "LQS_ButtonCodecTest"
+		},
+		{
+			"type": "divider",
+			"size": 16
+		},
+		{
 			"type": "keybind",
 			"id": "lqs_keybind_export",
 			"title": "lqs_keybind_export_title",

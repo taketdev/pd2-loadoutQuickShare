@@ -45,6 +45,10 @@ Hooks:Add("MenuManagerInitialize", "LQS_MenuInit", function(menu_manager)
 		LQS.Import.start()
 	end
 
+	MenuCallbackHandler.LQS_ButtonCodecTest = function(this, item)
+		LQS.Codec.run_roundtrip_dialog()
+	end
+
 	LQS:Load()
 	MenuHelper:LoadFromJsonFile(LQS.path .. "menu/options.json", LQS, LQS.settings)
 	LQS:log("v" .. LQS.version .. " loaded")
