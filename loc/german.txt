@@ -36,6 +36,11 @@
 	"lqs_import_summary_applied": "Übernommen ($count;):",
 	"lqs_import_summary_skipped": "Übersprungen ($count;):",
 	"lqs_import_summary_notes": "Hinweise:",
+	"lqs_import_summary_missing_attachments": "Fehlende Attachments ($count;):",
+	"lqs_import_missing_attachments_preview": "Fehlende Attachments ($count;):",
+	"lqs_import_no_missing_attachments": "Alle Attachments sind vorhanden oder Standard.",
+	"lqs_import_missing_attachment_line": "- [$weapon;] $name; ($price;)",
+	"lqs_import_missing_attachments_hint": "Kauf/Anlegen fehlender Attachments kommt im nächsten Update. Preise sind Cash-Mod-Kosten.",
 
 	"lqs_profile_fallback": "Profil $index;",
 	"lqs_profile_current_mark": "$name; (aktuell)",

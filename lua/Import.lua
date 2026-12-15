@@ -1,4 +1,4 @@
--- Loadout import (equipment + skills/perk deck)
+-- Loadout import (equipment + skills/perk deck + attachment ownership)
 LQS = LQS or {}
 LQS.Import = LQS.Import or {}
 
@@ -64,12 +64,17 @@ function Import.apply_to_profile(index, payload, skillset_index)
 end
 
 function Import.confirm_and_apply(index, payload, skillset_index)
+	local missing = LQS.Blackmarket.collect_missing_attachments(payload)
+	local confirm_text = managers.localization:text("lqs_import_overwrite_confirm", {
+		name = LQS.Dialogs.profile_label(index),
+		skillset = LQS.Dialogs.skillset_label(skillset_index)
+	})
+
+	confirm_text = confirm_text .. "\n\n" .. LQS.Dialogs.format_missing_attachments_preview(missing)
+
 	LQS.Dialogs.confirm(
 		managers.localization:text("lqs_import_title"),
-		managers.localization:text("lqs_import_overwrite_confirm", {
-			name = LQS.Dialogs.profile_label(index),
-			skillset = LQS.Dialogs.skillset_label(skillset_index)
-		}),
+		confirm_text,
 		function()
 			Import.apply_to_profile(index, payload, skillset_index)
 		end

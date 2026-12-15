@@ -234,6 +234,22 @@ function Dialogs.format_import_summary(summary)
 		end
 	end
 
+	if summary.missing_attachments and #summary.missing_attachments > 0 then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = managers.localization:text("lqs_import_summary_missing_attachments", {
+			count = tostring(#summary.missing_attachments)
+		})
+		for _, entry in ipairs(summary.missing_attachments) do
+			local price = tonumber(entry.price) or 0
+			lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_line", {
+				weapon = tostring(entry.weapon_key),
+				name = tostring(entry.name or entry.part_id),
+				price = tostring(price)
+			})
+		end
+		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachments_hint")
+	end
+
 	if summary.notes and #summary.notes > 0 then
 		lines[#lines + 1] = ""
 		lines[#lines + 1] = managers.localization:text("lqs_import_summary_notes")
@@ -242,5 +258,29 @@ function Dialogs.format_import_summary(summary)
 		end
 	end
 
+	return table.concat(lines, "\n")
+end
+
+function Dialogs.format_missing_attachments_preview(missing)
+	missing = missing or {}
+	if #missing == 0 then
+		return managers.localization:text("lqs_import_no_missing_attachments")
+	end
+
+	local lines = {
+		managers.localization:text("lqs_import_missing_attachments_preview", {
+			count = tostring(#missing)
+		})
+	}
+
+	for _, entry in ipairs(missing) do
+		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_line", {
+			weapon = tostring(entry.weapon_key),
+			name = tostring(entry.name or entry.part_id),
+			price = tostring(tonumber(entry.price) or 0)
+		})
+	end
+
+	lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachments_hint")
 	return table.concat(lines, "\n")
 end

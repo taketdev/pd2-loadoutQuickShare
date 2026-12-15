@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0] - Unreleased
+
+### Added
+- Attachment ownership checks for primary/secondary blueprints
+- Missing-attachment preview in the import confirm dialog
+- Missing attachments listed in the import summary (with cash modify price)
+- Helpers prepared for the v0.7 buy/apply flow
+
+### Notes
+- Vanilla weapon mods are bought with cash, not Continental Coins
+- No automatic purchases yet
+
 ## [0.5.0] - Unreleased
 
 ### Added
