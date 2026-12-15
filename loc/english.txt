@@ -1,0 +1,21 @@
+{
+	"lqs_options_title": "Loadout Quick Share",
+	"lqs_options_desc": "Share loadouts via a compact clipboard code.",
+
+	"lqs_button_export_title": "Export loadout",
+	"lqs_button_export_desc": "Encode a profile into a share code and copy it to the clipboard.",
+	"lqs_button_import_title": "Import loadout",
+	"lqs_button_import_desc": "Paste a share code and apply it to a chosen profile.",
+
+	"lqs_keybind_export_title": "Export loadout keybind",
+	"lqs_keybind_export_desc": "Hotkey to start exporting a loadout.",
+	"lqs_keybind_import_title": "Import loadout keybind",
+	"lqs_keybind_import_desc": "Hotkey to start importing a loadout.",
+
+	"lqs_export_title": "Export loadout",
+	"lqs_import_title": "Import loadout",
+	"lqs_export_stub_text": "Export is not implemented yet (coming in v0.3).",
+	"lqs_import_stub_text": "Import is not implemented yet (coming in v0.4).",
+
+	"lqs_ok": "OK"
+}

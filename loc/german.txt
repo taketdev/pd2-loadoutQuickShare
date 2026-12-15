@@ -1,0 +1,21 @@
+{
+	"lqs_options_title": "Loadout Quick Share",
+	"lqs_options_desc": "Loadouts über einen kompakten Zwischenablage-Code teilen.",
+
+	"lqs_button_export_title": "Loadout exportieren",
+	"lqs_button_export_desc": "Ein Profil in einen Share-Code kodieren und in die Zwischenablage kopieren.",
+	"lqs_button_import_title": "Loadout importieren",
+	"lqs_button_import_desc": "Einen Share-Code einfügen und auf ein gewähltes Profil anwenden.",
+
+	"lqs_keybind_export_title": "Hotkey: Loadout exportieren",
+	"lqs_keybind_export_desc": "Tastenkürzel zum Starten des Exports.",
+	"lqs_keybind_import_title": "Hotkey: Loadout importieren",
+	"lqs_keybind_import_desc": "Tastenkürzel zum Starten des Imports.",
+
+	"lqs_export_title": "Loadout exportieren",
+	"lqs_import_title": "Loadout importieren",
+	"lqs_export_stub_text": "Export ist noch nicht implementiert (kommt in v0.3).",
+	"lqs_import_stub_text": "Import ist noch nicht implementiert (kommt in v0.4).",
+
+	"lqs_ok": "OK"
+}
