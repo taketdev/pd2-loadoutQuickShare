@@ -180,6 +180,133 @@ function BM.read_perk_tier(deck)
 	return tonumber(digest(tree_data.tiers.current_tier, 0)) or 0
 end
 
+function BM.read_skill_unlocks(skillset)
+	local unlocks = {}
+	local switch_data = managers.skilltree and managers.skilltree._global and managers.skilltree._global.skill_switches and managers.skilltree._global.skill_switches[skillset]
+
+	if not switch_data or type(switch_data.skills) ~= "table" then
+		return unlocks
+	end
+
+	for skill_id, data in pairs(switch_data.skills) do
+		local level = tonumber(data and data.unlocked) or 0
+		if level > 0 then
+			unlocks[#unlocks + 1] = {
+				id = skill_id,
+				level = level
+			}
+		end
+	end
+
+	table.sort(unlocks, function(a, b)
+		return tostring(a.id) < tostring(b.id)
+	end)
+
+	return unlocks
+end
+
+function BM.apply_skills_payload(payload, summary)
+	summary = summary or summary_new()
+	local skt = managers.skilltree
+
+	if not skt then
+		mark_skipped(summary, "skills", "no_skilltree")
+		return summary
+	end
+
+	local unlocks = payload and payload.skill_unlocks
+	if type(unlocks) ~= "table" or #unlocks == 0 then
+		mark_skipped(summary, "skills", "no_unlock_data")
+		summary.notes[#summary.notes + 1] = "skills_need_lqs1_v3"
+	else
+		-- Overwrite the skill page already linked to this equipment set.
+		for tree_id in ipairs(tweak_data.skilltree.trees) do
+			skt:on_respec_tree(tree_id)
+		end
+
+		local wanted = {}
+		for _, entry in ipairs(unlocks) do
+			if entry and entry.id and (tonumber(entry.level) or 0) > 0 then
+				wanted[entry.id] = math.min(tonumber(entry.level) or 0, 2)
+			end
+		end
+
+		local applied_steps = 0
+		local skipped_steps = 0
+
+		for tree_id, tree in ipairs(tweak_data.skilltree.trees) do
+			if tree.tiers then
+				for tier_idx, tier in ipairs(tree.tiers) do
+					for _, skill_id in ipairs(tier) do
+						local target = wanted[skill_id] or 0
+						while target > 0 and skt:skill_step(skill_id) < target do
+							if not skt:skill_unlocked(tree_id, skill_id) then
+								skipped_steps = skipped_steps + 1
+								break
+							end
+
+							if not skt:has_enough_skill_points(skill_id) then
+								skipped_steps = skipped_steps + 1
+								break
+							end
+
+							if not skt:unlock(skill_id) then
+								skipped_steps = skipped_steps + 1
+								break
+							end
+
+							local step = skt:skill_step(skill_id)
+							local cost = skt:skill_cost(tier_idx, step) or 0
+							skt:spend_points(cost)
+							skt:_set_points_spent(tree_id, skt:points_spent(tree_id) + cost)
+							applied_steps = applied_steps + 1
+						end
+					end
+				end
+			end
+		end
+
+		if applied_steps > 0 then
+			mark_applied(summary, "skills")
+		end
+
+		if skipped_steps > 0 then
+			mark_skipped(summary, "skills_partial", "missing_points_or_tier")
+		end
+
+		if applied_steps == 0 and skipped_steps == 0 then
+			mark_skipped(summary, "skills", "nothing_applied")
+		end
+	end
+
+	local deck = payload and payload.specialization and tonumber(payload.specialization.deck)
+	if deck and deck > 0 then
+		local dlc = tweak_data:get_raw_value("skilltree", "specializations", deck, "dlc")
+		if dlc and managers.dlc and not managers.dlc:is_dlc_unlocked(dlc) then
+			mark_skipped(summary, "perk_deck", "dlc_locked")
+		else
+			skt:set_current_specialization(deck)
+			local current = digest(skt._global.specializations.current_specialization, 0)
+			if tonumber(current) == deck then
+				mark_applied(summary, "perk_deck")
+				local local_tier = BM.read_perk_tier(deck)
+				local wanted_tier = payload.specialization and tonumber(payload.specialization.tier) or 0
+				if wanted_tier > local_tier then
+					summary.notes[#summary.notes + 1] = "perk_tier_kept_local"
+				end
+			else
+				mark_skipped(summary, "perk_deck", "equip_failed")
+			end
+		end
+	end
+
+	if managers.player and managers.player.check_skills then
+		managers.player:check_skills()
+	end
+
+	return summary
+end
+
 function BM.payload_from_profile(index)
 	if not managers.multi_profile or not managers.blackmarket then
 		return nil, "no_managers"
@@ -202,6 +329,7 @@ function BM.payload_from_profile(index)
 
 	local skillset = tonumber(profile.skillset) or 1
 	payload.skills = BM.read_skills_for_switch(skillset)
+	payload.skill_unlocks = BM.read_skill_unlocks(skillset)
 
 	local deck = tonumber(profile.perk_deck) or 1
 	payload.specialization = {
@@ -290,7 +418,7 @@ function BM.apply_equipment_payload(payload)
 		return nil, "bad_payload"
 	end
 
-	summary.notes[#summary.notes + 1] = "skills_deferred"
+	BM.apply_skills_payload(payload, summary)
 
 	local function try_weapon(key, category)
 		local wanted = payload[key]
