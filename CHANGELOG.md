@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0] - Unreleased
+
+### Added
+- Optional buy-and-install dialog for missing attachments (cash, confirmation required)
+- Installs owned attachments onto the matched weapon during import
+- Summary shows bought / installed / still missing attachments
+
+### Notes
+- Uses vanilla `buy_and_modify_weapon` + cash prices (not Continental Coins)
+- If cash is too low or the player declines, import continues with owned/default parts only
+
 ## [0.6.0] - Unreleased
 
 ### Added
@@ -10,7 +21,6 @@
 
 ### Notes
 - Vanilla weapon mods are bought with cash, not Continental Coins
-- No automatic purchases yet
 
 ## [0.5.0] - Unreleased
 
