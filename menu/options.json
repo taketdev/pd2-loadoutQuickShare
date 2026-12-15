@@ -1,0 +1,47 @@
+{
+	"menu_id": "lqs_options",
+	"parent_menu_id": "blt_options",
+	"title": "lqs_options_title",
+	"description": "lqs_options_desc",
+	"back_callback": "LQS_Save",
+	"items": [
+		{
+			"type": "button",
+			"id": "lqs_button_export",
+			"title": "lqs_button_export_title",
+			"description": "lqs_button_export_desc",
+			"callback": "LQS_ButtonExport"
+		},
+		{
+			"type": "button",
+			"id": "lqs_button_import",
+			"title": "lqs_button_import_title",
+			"description": "lqs_button_import_desc",
+			"callback": "LQS_ButtonImport"
+		},
+		{
+			"type": "divider",
+			"size": 16
+		},
+		{
+			"type": "keybind",
+			"id": "lqs_keybind_export",
+			"title": "lqs_keybind_export_title",
+			"description": "lqs_keybind_export_desc",
+			"keybind_id": "lqs_export",
+			"run_in_game": true,
+			"run_in_menu": true,
+			"func": "LQS_KeybindExport"
+		},
+		{
+			"type": "keybind",
+			"id": "lqs_keybind_import",
+			"title": "lqs_keybind_import_title",
+			"description": "lqs_keybind_import_desc",
+			"keybind_id": "lqs_import",
+			"run_in_game": true,
+			"run_in_menu": true,
+			"func": "LQS_KeybindImport"
+		}
+	]
+}
