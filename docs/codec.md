@@ -8,7 +8,7 @@ LQS1:<url-safe-base64>
 
 ## Binary layout
 
-1. `u8` format version (`2`)
+1. `u8` format version (`3`, still decodes `2`)
 2. `u16` section flags
 3. Local string table:
    - `u16` count
@@ -20,7 +20,7 @@ LQS1:<url-safe-base64>
 | Bit | Field |
 |-----|--------|
 | 0 | character |
-| 1 | skills (15 x u8) |
+| 1 | skills (15 x u8 points; from v3 also unlock list) |
 | 2 | specialization (deck u8, tier u8, skillset u8) |
 | 3 | primary weapon |
 | 4 | secondary weapon |
@@ -35,6 +35,11 @@ LQS1:<url-safe-base64>
 | 13 | player_style |
 | 14 | suit_variation |
 | 15 | glove_id |
+
+### Skills block
+
+- 15 x `u8` subtree point totals (lobby-style summary)
+- From format v3: `u16` unlock count, then pairs of skill id (`u16` str index) + unlock level (`u8`, 1 or 2)
 
 ### Weapon block
 

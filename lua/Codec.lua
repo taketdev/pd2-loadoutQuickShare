@@ -8,7 +8,8 @@ LQS.Codec = LQS.Codec or {}
 local Codec = LQS.Codec
 
 Codec.PREFIX = "LQS1:"
-Codec.FORMAT_VERSION = 2
+Codec.MIN_FORMAT_VERSION = 2
+Codec.FORMAT_VERSION = 3
 
 local FLAG = {
 	character = 0,
@@ -470,6 +471,10 @@ function Codec.fixture_payload()
 			tier = 9,
 			skillset = 1
 		},
+		skill_unlocks = {
+			{ id = "medic_2x", level = 1 },
+			{ id = "joker", level = 2 }
+		},
 		primary = {
 			factory_id = "wpn_fps_ass_m4",
 			blueprint = {
@@ -532,10 +537,18 @@ function Codec.encode(payload)
 		write_str_index(body, st, payload.character)
 	end
 
-	if type(payload.skills) == "table" then
+	if type(payload.skills) == "table" or type(payload.skill_unlocks) == "table" then
 		mark("skills")
 		for i = 1, 15 do
-			writer_u8(body, payload.skills[i] or 0)
+			writer_u8(body, (payload.skills and payload.skills[i]) or 0)
+		end
+
+		local unlocks = payload.skill_unlocks or {}
+		writer_u16(body, #unlocks)
+		for i = 1, #unlocks do
+			local entry = unlocks[i] or {}
+			write_str_index(body, st, entry.id)
+			writer_u8(body, entry.level or 0)
 		end
 	end
 
@@ -645,7 +658,7 @@ function Codec.decode(code)
 		return nil, err_v
 	end
 
-	if version ~= Codec.FORMAT_VERSION then
+	if version < Codec.MIN_FORMAT_VERSION or version > Codec.FORMAT_VERSION then
 		return nil, "unsupported_version"
 	end
 
@@ -677,12 +690,41 @@ function Codec.decode(code)
 		local skills = {}
 		for i = 1, 15 do
 			local points, err = reader_u8(r)
-			if not points then
+			if err then
 				return nil, err
 			end
 			skills[i] = points
 		end
 		payload.skills = skills
+
+		if version >= 3 then
+			local count, err_c = reader_u16(r)
+			if err_c then
+				return nil, err_c
+			end
+
+			local unlocks = {}
+			for i = 1, count do
+				local skill_id, err_id = read_str_index(r, list)
+				if err_id then
+					return nil, err_id
+				end
+
+				local level, err_lvl = reader_u8(r)
+				if err_lvl then
+					return nil, err_lvl
+				end
+
+				if skill_id and level > 0 then
+					unlocks[#unlocks + 1] = {
+						id = skill_id,
+						level = level
+					}
+				end
+			end
+
+			payload.skill_unlocks = unlocks
+		end
 	end
 
 	if need("specialization") then
