@@ -104,7 +104,8 @@ local function summary_new()
 	return {
 		applied = {},
 		skipped = {},
-		notes = {}
+		notes = {},
+		missing_attachments = {}
 	}
 end
 
@@ -376,6 +377,123 @@ function BM.payload_from_profile(index)
 	return payload
 end
 
+function BM.part_global_value(part_id)
+	local td = tweak_data and tweak_data.blackmarket and tweak_data.blackmarket.weapon_mods and tweak_data.blackmarket.weapon_mods[part_id]
+	if not td then
+		return "normal"
+	end
+
+	if td.infamous then
+		return "infamous"
+	end
+
+	return td.global_value or "normal"
+end
+
+function BM.is_default_part(factory_id, part_id)
+	if not factory_id or not part_id or not managers.weapon_factory then
+		return false
+	end
+
+	local defaults = managers.weapon_factory:get_default_blueprint_by_factory_id(factory_id) or {}
+	return table.contains(defaults, part_id)
+end
+
+function BM.is_part_owned(part_id)
+	local blm = managers.blackmarket
+	if not blm or not part_id then
+		return false
+	end
+
+	local gv = BM.part_global_value(part_id)
+	if blm.has_inventory_item then
+		return blm:has_inventory_item(gv, "weapon_mods", part_id) and true or false
+	end
+
+	return blm:get_item_amount(gv, "weapon_mods", part_id, true) > 0
+end
+
+function BM.part_display_name(part_id)
+	local td = tweak_data and tweak_data.blackmarket and tweak_data.blackmarket.weapon_mods and tweak_data.blackmarket.weapon_mods[part_id]
+	if td and td.name_id and managers.localization then
+		return managers.localization:text(td.name_id)
+	end
+
+	return tostring(part_id)
+end
+
+function BM.part_modify_price(weapon_id, part_id, global_value)
+	if managers.money and managers.money.get_weapon_modify_price and weapon_id and part_id then
+		return managers.money:get_weapon_modify_price(weapon_id, part_id, global_value or BM.part_global_value(part_id)) or 0
+	end
+
+	return 0
+end
+
+function BM.analyze_weapon_attachments(weapon_key, wanted)
+	local result = {
+		weapon_key = weapon_key,
+		owned = {},
+		missing = {},
+		default = {}
+	}
+
+	if type(wanted) ~= "table" or not wanted.factory_id then
+		return result
+	end
+
+	local factory_id = wanted.factory_id
+	local weapon_id = managers.weapon_factory and managers.weapon_factory:get_weapon_id_by_factory_id(factory_id)
+	local blueprint = wanted.blueprint or {}
+	local category = weapon_key == "secondary" and "secondaries" or "primaries"
+	local slot = BM.find_weapon_slot(category, wanted)
+	local crafted = slot and managers.blackmarket:get_crafted_category_slot(category, slot)
+	local crafted_bp = crafted and crafted.blueprint or {}
+
+	for _, part_id in ipairs(blueprint) do
+		if BM.is_default_part(factory_id, part_id) then
+			result.default[#result.default + 1] = part_id
+		elseif table.contains(crafted_bp, part_id) then
+			result.owned[#result.owned + 1] = part_id
+		elseif BM.is_part_owned(part_id) then
+			result.owned[#result.owned + 1] = part_id
+		else
+			local global_value = BM.part_global_value(part_id)
+			result.missing[#result.missing + 1] = {
+				part_id = part_id,
+				weapon_key = weapon_key,
+				factory_id = factory_id,
+				weapon_id = weapon_id,
+				global_value = global_value,
+				price = BM.part_modify_price(weapon_id, part_id, global_value),
+				name = BM.part_display_name(part_id),
+				currency = "cash"
+			}
+		end
+	end
+
+	return result
+end
+
+function BM.collect_missing_attachments(payload)
+	local missing = {}
+	if type(payload) ~= "table" then
+		return missing
+	end
+
+	for _, key in ipairs({
+		"primary",
+		"secondary"
+	}) do
+		local analysis = BM.analyze_weapon_attachments(key, payload[key])
+		for _, entry in ipairs(analysis.missing) do
+			missing[#missing + 1] = entry
+		end
+	end
+
+	return missing
+end
+
 function BM.find_weapon_slot(category, wanted)
 	if type(wanted) ~= "table" or not wanted.factory_id then
 		return nil, "missing_data"
@@ -457,12 +575,21 @@ function BM.apply_equipment_payload(payload, options)
 
 		if match == "factory_only" then
 			mark_applied(summary, key .. "_partial")
-			mark_skipped(summary, key .. "_attachments", "blueprint_mismatch")
+			local analysis = BM.analyze_weapon_attachments(key, wanted)
+			if #analysis.missing > 0 then
+				mark_skipped(summary, key .. "_attachments", "missing_" .. tostring(#analysis.missing))
+				for _, entry in ipairs(analysis.missing) do
+					summary.missing_attachments[#summary.missing_attachments + 1] = entry
+				end
+			else
+				mark_skipped(summary, key .. "_attachments", "blueprint_mismatch")
+			end
 		else
 			mark_applied(summary, key)
 		end
 	end
 
+	summary.missing_attachments = summary.missing_attachments or {}
 	try_weapon("primary", "primaries")
 	try_weapon("secondary", "secondaries")
 
