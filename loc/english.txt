@@ -25,7 +25,7 @@
 	"lqs_export_failed": "Export failed: $error;",
 
 	"lqs_import_pick_profile": "Choose which equipment set should receive the imported loadout.",
-	"lqs_import_overwrite_confirm": "Overwrite equipment set:\n$name;\n\nOnly equipment is applied in this version. Skills/perk deck stay unchanged.\nExisting crafted weapons are never deleted.",
+	"lqs_import_overwrite_confirm": "Overwrite equipment set:\n$name;\n\nThis replaces equipment and the skill page linked to that set.\nPerk deck selection is switched; your local perk progress stays.\nExisting crafted weapons are never deleted.",
 	"lqs_import_bad_clipboard": "No valid LQS1 code in the clipboard.\nCopy a share code first.\n\n($error;)",
 	"lqs_import_failed": "Import failed: $error;",
 	"lqs_import_success_header": "Import finished for:\n$name;",
