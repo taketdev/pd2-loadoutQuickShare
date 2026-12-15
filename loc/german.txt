@@ -23,7 +23,15 @@
 	"lqs_export_pick_profile": "Wähle das Equipment-Set, das exportiert werden soll.",
 	"lqs_export_success": "Share-Code kopiert für:\n$name;\n\nLänge: $length; Zeichen",
 	"lqs_export_failed": "Export fehlgeschlagen: $error;",
-	"lqs_import_stub_text": "Import ist noch nicht implementiert (kommt in v0.4).",
+
+	"lqs_import_pick_profile": "Wähle das Equipment-Set, das den Import erhalten soll.",
+	"lqs_import_overwrite_confirm": "Equipment-Set überschreiben:\n$name;\n\nIn dieser Version wird nur Equipment übernommen. Skills/Perk-Deck bleiben unverändert.\nVorhandene Crafted-Waffen werden nicht gelöscht.",
+	"lqs_import_bad_clipboard": "Kein gültiger LQS1-Code in der Zwischenablage.\nKopiere zuerst einen Share-Code.\n\n($error;)",
+	"lqs_import_failed": "Import fehlgeschlagen: $error;",
+	"lqs_import_success_header": "Import fertig für:\n$name;",
+	"lqs_import_summary_applied": "Übernommen ($count;):",
+	"lqs_import_summary_skipped": "Übersprungen ($count;):",
+	"lqs_import_summary_notes": "Hinweise:",
 
 	"lqs_profile_fallback": "Profil $index;",
 	"lqs_profile_current_mark": "$name; (aktuell)",
@@ -32,5 +40,7 @@
 	"lqs_error_not_ready": "Blackmarket-Daten sind noch nicht bereit. Warte, bis das Hauptmenü fertig geladen ist.",
 
 	"lqs_ok": "OK",
-	"lqs_cancel": "Abbrechen"
+	"lqs_cancel": "Abbrechen",
+	"lqs_confirm_yes": "Ja",
+	"lqs_confirm_no": "Nein"
 }

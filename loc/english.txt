@@ -23,7 +23,15 @@
 	"lqs_export_pick_profile": "Choose which equipment set to export.",
 	"lqs_export_success": "Copied share code for:\n$name;\n\nLength: $length; characters",
 	"lqs_export_failed": "Export failed: $error;",
-	"lqs_import_stub_text": "Import is not implemented yet (coming in v0.4).",
+
+	"lqs_import_pick_profile": "Choose which equipment set should receive the imported loadout.",
+	"lqs_import_overwrite_confirm": "Overwrite equipment set:\n$name;\n\nOnly equipment is applied in this version. Skills/perk deck stay unchanged.\nExisting crafted weapons are never deleted.",
+	"lqs_import_bad_clipboard": "No valid LQS1 code in the clipboard.\nCopy a share code first.\n\n($error;)",
+	"lqs_import_failed": "Import failed: $error;",
+	"lqs_import_success_header": "Import finished for:\n$name;",
+	"lqs_import_summary_applied": "Applied ($count;):",
+	"lqs_import_summary_skipped": "Skipped ($count;):",
+	"lqs_import_summary_notes": "Notes:",
 
 	"lqs_profile_fallback": "Profile $index;",
 	"lqs_profile_current_mark": "$name; (current)",
@@ -32,5 +40,7 @@
 	"lqs_error_not_ready": "Blackmarket data is not ready yet. Wait for the main menu to finish loading.",
 
 	"lqs_ok": "OK",
-	"lqs_cancel": "Cancel"
+	"lqs_cancel": "Cancel",
+	"lqs_confirm_yes": "Yes",
+	"lqs_confirm_no": "No"
 }
