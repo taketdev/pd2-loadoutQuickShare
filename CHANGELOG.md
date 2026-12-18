@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.3] - Unreleased
+
+### Added
+- Buy missing primary/secondary weapons with cash during import (confirmation required)
+- Unlock a locked weapon slot with cash when no empty unlocked slot exists
+- When all slots are full: **Replace** (sell a slot) / **Skip** / **Abort** import
+- Overwrite preview lists missing weapons; summary lists bought weapons
+
+### Notes
+- Locked / not-yet-unlocked weapons are skipped (detailed level/achievement messages in 0.8)
+- Weapon buys run before attachment unlock/install dialogs
+
 ## [0.7.2] - Unreleased
 
 ### Added

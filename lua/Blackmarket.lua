@@ -850,6 +850,197 @@ function BM.find_weapon_slot(category, wanted)
 	return nil, "not_owned"
 end
 
+function BM.max_weapon_slots()
+	return (tweak_data and tweak_data.gui and tweak_data.gui.MAX_WEAPON_SLOTS) or 72
+end
+
+function BM.weapon_id_from_wanted(wanted)
+	if type(wanted) ~= "table" or not wanted.factory_id or not managers.weapon_factory then
+		return nil
+	end
+
+	return managers.weapon_factory:get_weapon_id_by_factory_id(wanted.factory_id)
+end
+
+function BM.weapon_display_name(weapon_id)
+	if weapon_id and managers.weapon_factory and managers.weapon_factory.get_weapon_name_by_weapon_id then
+		return managers.weapon_factory:get_weapon_name_by_weapon_id(weapon_id) or tostring(weapon_id)
+	end
+
+	return tostring(weapon_id or "?")
+end
+
+function BM.weapon_buy_price(weapon_id)
+	if managers.money and managers.money.get_weapon_price_modified and weapon_id then
+		return math.floor(managers.money:get_weapon_price_modified(weapon_id) or 0)
+	end
+
+	return 0
+end
+
+function BM.weapon_slot_unlock_price()
+	if managers.money and managers.money.get_buy_weapon_slot_price then
+		return math.floor(managers.money:get_buy_weapon_slot_price() or 0)
+	end
+
+	return 0
+end
+
+function BM.is_weapon_unlocked_for_buy(weapon_id)
+	if not weapon_id then
+		return false, "missing_weapon"
+	end
+
+	local blm = managers.blackmarket
+	if blm and blm.weapon_unlocked then
+		local ok, unlocked = pcall(function()
+			return blm:weapon_unlocked(weapon_id)
+		end)
+		if ok then
+			if unlocked then
+				return true
+			end
+			return false, "locked"
+		end
+	end
+
+	local data = Global.blackmarket_manager and Global.blackmarket_manager.weapons and Global.blackmarket_manager.weapons[weapon_id]
+	if data and data.unlocked then
+		return true
+	end
+
+	return false, "locked"
+end
+
+function BM.find_empty_weapon_slot(category)
+	local blm = managers.blackmarket
+	if not blm then
+		return nil
+	end
+
+	if blm._get_free_weapon_slot then
+		return blm:_get_free_weapon_slot(category)
+	end
+
+	local crafted = blm:get_crafted_category(category) or {}
+	for i = 1, BM.max_weapon_slots() do
+		if blm:is_weapon_slot_unlocked(category, i) and not crafted[i] then
+			return i
+		end
+	end
+
+	return nil
+end
+
+function BM.find_locked_weapon_slot(category)
+	local blm = managers.blackmarket
+	if not blm then
+		return nil
+	end
+
+	for i = 1, BM.max_weapon_slots() do
+		if not blm:is_weapon_slot_unlocked(category, i) then
+			return i
+		end
+	end
+
+	return nil
+end
+
+function BM.list_replaceable_weapon_slots(category)
+	local blm = managers.blackmarket
+	local list = {}
+	if not blm then
+		return list
+	end
+
+	local crafted = blm:get_crafted_category(category) or {}
+	for i = 1, BM.max_weapon_slots() do
+		if blm:is_weapon_slot_unlocked(category, i) and crafted[i] then
+			list[#list + 1] = {
+				slot = i,
+				weapon_id = crafted[i].weapon_id,
+				factory_id = crafted[i].factory_id,
+				name = BM.weapon_display_name(crafted[i].weapon_id)
+			}
+		end
+	end
+
+	return list
+end
+
+function BM.collect_missing_weapons(payload)
+	local missing = {}
+	if type(payload) ~= "table" then
+		return missing
+	end
+
+	for _, key in ipairs({
+		"primary",
+		"secondary"
+	}) do
+		local wanted = payload[key]
+		local category = key == "secondary" and "secondaries" or "primaries"
+		if type(wanted) == "table" and wanted.factory_id then
+			local slot = BM.find_weapon_slot(category, wanted)
+			if not slot then
+				local weapon_id = BM.weapon_id_from_wanted(wanted)
+				local buyable, reason = BM.is_weapon_unlocked_for_buy(weapon_id)
+				missing[#missing + 1] = {
+					weapon_key = key,
+					category = category,
+					wanted = wanted,
+					weapon_id = weapon_id,
+					factory_id = wanted.factory_id,
+					name = BM.weapon_display_name(weapon_id),
+					price = BM.weapon_buy_price(weapon_id),
+					buyable = buyable == true,
+					reason = reason
+				}
+			end
+		end
+	end
+
+	return missing
+end
+
+function BM.execute_weapon_buy_plan(category, wanted, plan)
+	local blm = managers.blackmarket
+	if not blm or type(plan) ~= "table" or not plan.slot then
+		return nil, "bad_plan"
+	end
+
+	local weapon_id = BM.weapon_id_from_wanted(wanted)
+	if not weapon_id then
+		return nil, "missing_weapon"
+	end
+
+	local buyable, reason = BM.is_weapon_unlocked_for_buy(weapon_id)
+	if not buyable then
+		return nil, reason or "locked"
+	end
+
+	if plan.replace_slot then
+		blm:on_sell_weapon(category, plan.replace_slot)
+	end
+
+	local need_unlock = plan.unlock_slot == true or not blm:is_weapon_slot_unlocked(category, plan.slot)
+	local slot_price = need_unlock and BM.weapon_slot_unlock_price() or 0
+	local weapon_price = BM.weapon_buy_price(weapon_id)
+	local total = slot_price + weapon_price
+
+	if BM.cash_total() < total then
+		return nil, "cant_afford_cash"
+	end
+
+	if need_unlock then
+		blm:buy_unlock_weapon_slot(category, plan.slot)
+	end
+
+	blm:on_buy_weapon_platform(category, weapon_id, plan.slot, false)
+	return plan.slot, "bought"
+end
+
 function BM.find_mask_slot(wanted)
 	if type(wanted) ~= "table" or not wanted.mask_id then
 		return nil, "missing_data"
@@ -880,6 +1071,8 @@ function BM.apply_equipment_payload(payload, options)
 
 	BM.apply_skills_payload(payload, summary, options.skillset_index)
 
+	summary.bought_weapons = summary.bought_weapons or {}
+
 	local function try_weapon(key, category)
 		local wanted = payload[key]
 		if not wanted then
@@ -888,8 +1081,28 @@ function BM.apply_equipment_payload(payload, options)
 
 		local slot, match = BM.find_weapon_slot(category, wanted)
 		if not slot then
-			mark_skipped(summary, key, match or "not_owned")
-			return
+			local plan = options.weapon_plans and options.weapon_plans[key]
+			if plan and plan.action == "buy" then
+				local bought_slot, buy_reason = BM.execute_weapon_buy_plan(category, wanted, plan)
+				if not bought_slot then
+					mark_skipped(summary, key, buy_reason or "buy_failed")
+					return
+				end
+
+				slot = bought_slot
+				match = "bought"
+				summary.bought_weapons[#summary.bought_weapons + 1] = {
+					weapon_key = key,
+					slot = slot,
+					weapon_id = BM.weapon_id_from_wanted(wanted),
+					name = BM.weapon_display_name(BM.weapon_id_from_wanted(wanted)),
+					unlocked_slot = plan.unlock_slot == true,
+					replaced_slot = plan.replace_slot
+				}
+			else
+				mark_skipped(summary, key, (plan and plan.reason) or match or "not_owned")
+				return
+			end
 		end
 
 		local ok = blm:equip_weapon(category, slot, true)
@@ -899,6 +1112,10 @@ function BM.apply_equipment_payload(payload, options)
 		end
 
 		mark_applied(summary, key)
+		if match == "bought" then
+			summary.notes[#summary.notes + 1] = key .. "_bought"
+		end
+
 		BM.apply_weapon_blueprint(category, slot, wanted, {
 			unlock_missing = options.unlock_missing == true,
 			install_missing = options.install_missing == true or options.buy_missing == true,

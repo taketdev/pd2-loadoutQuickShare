@@ -1,4 +1,4 @@
--- Loadout import (equipment + skills + optional CC unlock / cash attach)
+-- Loadout import (equipment + skills + weapon buy + CC unlock / cash attach)
 LQS = LQS or {}
 LQS.Import = LQS.Import or {}
 
@@ -54,12 +54,14 @@ function Import.apply_to_profile(index, payload, skillset_index, flags)
 	flags = flags or {}
 	local unlock_part_ids = flags.unlock_part_ids or {}
 	local install_part_ids = flags.install_part_ids or {}
+	local weapon_plans = flags.weapon_plans or {}
 
 	local summary, err = LQS.Blackmarket.apply_payload_to_profile(index, payload, {
 		skillset_index = skillset_index,
 		unlock_part_ids = unlock_part_ids,
 		install_part_ids = install_part_ids,
-		missing_part_ids = flags.missing_part_ids or {}
+		missing_part_ids = flags.missing_part_ids or {},
+		weapon_plans = weapon_plans
 	})
 	if not summary then
 		LQS.Dialogs.show_message(
@@ -102,12 +104,12 @@ local function ask_partial_or_nothing(title, prompt, on_partial, on_nothing)
 	)
 end
 
-function Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_part_ids)
+function Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_part_ids, weapon_plans)
 	unlock_part_ids = unlock_part_ids or {}
+	weapon_plans = weapon_plans or {}
 	local part_ids = missing_part_id_set(missing)
 	local installable = {}
 
-	-- After optional CC unlock, only parts that are / will be owned can be attached for cash.
 	for _, entry in ipairs(missing or {}) do
 		local will_own = unlock_part_ids[entry.part_id] == true
 		local already = LQS.Blackmarket.is_part_owned(entry.part_id)
@@ -120,7 +122,8 @@ function Import.ask_install_then_apply(index, payload, skillset_index, missing, 
 		Import.apply_to_profile(index, payload, skillset_index, {
 			unlock_part_ids = unlock_part_ids,
 			install_part_ids = install_part_ids or {},
-			missing_part_ids = part_ids
+			missing_part_ids = part_ids,
+			weapon_plans = weapon_plans
 		})
 	end
 
@@ -170,11 +173,11 @@ function Import.ask_install_then_apply(index, payload, skillset_index, missing, 
 	)
 end
 
-function Import.ask_unlock_then_install(index, payload, skillset_index, missing)
+function Import.ask_unlock_then_install(index, payload, skillset_index, missing, weapon_plans)
 	local unlockable = LQS.Blackmarket.filter_unlockable_attachments(missing)
 
 	local function continue_with(unlock_part_ids)
-		Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_part_ids or {})
+		Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_part_ids or {}, weapon_plans)
 	end
 
 	if #unlockable == 0 then
@@ -223,28 +226,207 @@ function Import.ask_unlock_then_install(index, payload, skillset_index, missing)
 	)
 end
 
+local function offer_buy_weapon(entry, plan_slot, unlock_slot, replace_slot, on_done)
+	local slot_price = unlock_slot and LQS.Blackmarket.weapon_slot_unlock_price() or 0
+	local total = (tonumber(entry.price) or 0) + slot_price
+	local cash = LQS.Blackmarket.cash_total()
+
+	if cash < total then
+		on_done({
+			action = "skip",
+			reason = "cant_afford_cash"
+		})
+		return
+	end
+
+	LQS.Dialogs.confirm(
+		managers.localization:text("lqs_import_buy_weapon_title"),
+		LQS.Dialogs.format_buy_weapon_prompt(entry, slot_price),
+		function()
+			on_done({
+				action = "buy",
+				slot = plan_slot,
+				unlock_slot = unlock_slot == true,
+				replace_slot = replace_slot
+			})
+		end,
+		function()
+			on_done({
+				action = "skip",
+				reason = "declined"
+			})
+		end
+	)
+end
+
+local function ask_replace_slot(entry, on_done)
+	local replaceable = LQS.Blackmarket.list_replaceable_weapon_slots(entry.category)
+	if #replaceable == 0 then
+		on_done({
+			action = "skip",
+			reason = "no_replaceable_slot"
+		})
+		return
+	end
+
+	local buttons = {}
+	for _, slot_info in ipairs(replaceable) do
+		local info = slot_info
+		buttons[#buttons + 1] = {
+			text = managers.localization:text("lqs_import_replace_slot_button", {
+				slot = tostring(info.slot),
+				name = tostring(info.name)
+			}),
+			callback = function()
+				offer_buy_weapon(entry, info.slot, false, info.slot, on_done)
+			end
+		}
+	end
+
+	buttons[#buttons + 1] = {
+		text = managers.localization:text("lqs_import_weapon_skip"),
+		cancel = true,
+		callback = function()
+			on_done({
+				action = "skip",
+				reason = "declined_replace"
+			})
+		end
+	}
+
+	LQS.Dialogs.show_buttons(
+		managers.localization:text("lqs_import_replace_slot_title"),
+		managers.localization:text("lqs_import_replace_slot_prompt", {
+			weapon = tostring(entry.weapon_key),
+			name = tostring(entry.name or entry.weapon_id)
+		}),
+		buttons
+	)
+end
+
+local function resolve_one_missing_weapon(entry, on_done)
+	if not entry.buyable then
+		on_done({
+			action = "skip",
+			reason = entry.reason or "locked"
+		})
+		return
+	end
+
+	local empty = LQS.Blackmarket.find_empty_weapon_slot(entry.category)
+	if empty then
+		offer_buy_weapon(entry, empty, false, nil, on_done)
+		return
+	end
+
+	local locked = LQS.Blackmarket.find_locked_weapon_slot(entry.category)
+	if locked then
+		offer_buy_weapon(entry, locked, true, nil, on_done)
+		return
+	end
+
+	-- All unlocked slots occupied.
+	LQS.Dialogs.show_buttons(
+		managers.localization:text("lqs_import_buy_weapon_title"),
+		LQS.Dialogs.format_weapon_slot_full_prompt(entry),
+		{
+			{
+				text = managers.localization:text("lqs_import_weapon_replace"),
+				callback = function()
+					ask_replace_slot(entry, on_done)
+				end
+			},
+			{
+				text = managers.localization:text("lqs_import_weapon_skip"),
+				callback = function()
+					on_done({
+						action = "skip",
+						reason = "slot_full_skipped"
+					})
+				end
+			},
+			{
+				text = managers.localization:text("lqs_import_weapon_abort"),
+				cancel = true,
+				callback = function()
+					on_done({
+						action = "abort"
+					})
+				end
+			}
+		}
+	)
+end
+
+function Import.resolve_weapon_buys(missing_weapons, on_done)
+	local plans = {}
+	local queue = {}
+	for _, entry in ipairs(missing_weapons or {}) do
+		queue[#queue + 1] = entry
+	end
+
+	local function step(i)
+		if i > #queue then
+			on_done(plans, false)
+			return
+		end
+
+		local entry = queue[i]
+		resolve_one_missing_weapon(entry, function(plan)
+			if plan and plan.action == "abort" then
+				on_done(plans, true)
+				return
+			end
+
+			plans[entry.weapon_key] = plan or {
+				action = "skip",
+				reason = "unknown"
+			}
+			step(i + 1)
+		end)
+	end
+
+	step(1)
+end
+
 function Import.confirm_and_apply(index, payload, skillset_index)
+	local missing_weapons = LQS.Blackmarket.collect_missing_weapons(payload)
 	local missing = LQS.Blackmarket.collect_missing_attachments(payload)
 	local confirm_text = managers.localization:text("lqs_import_overwrite_confirm", {
 		name = LQS.Dialogs.profile_label(index),
 		skillset = LQS.Dialogs.skillset_label(skillset_index)
 	})
 
-	confirm_text = confirm_text .. "\n\n" .. LQS.Dialogs.format_missing_attachments_preview(missing)
+	confirm_text = confirm_text
+		.. "\n\n"
+		.. LQS.Dialogs.format_missing_weapons_preview(missing_weapons)
+		.. "\n\n"
+		.. LQS.Dialogs.format_missing_attachments_preview(missing)
 
 	LQS.Dialogs.confirm(
 		managers.localization:text("lqs_import_title"),
 		confirm_text,
 		function()
-			if #missing > 0 then
-				Import.ask_unlock_then_install(index, payload, skillset_index, missing)
-			else
-				Import.apply_to_profile(index, payload, skillset_index, {
-					unlock_part_ids = {},
-					install_part_ids = {},
-					missing_part_ids = {}
-				})
-			end
+			Import.resolve_weapon_buys(missing_weapons, function(weapon_plans, aborted)
+				if aborted then
+					LQS.Dialogs.show_message(
+						managers.localization:text("lqs_import_title"),
+						managers.localization:text("lqs_import_aborted")
+					)
+					return
+				end
+
+				if #missing > 0 then
+					Import.ask_unlock_then_install(index, payload, skillset_index, missing, weapon_plans)
+				else
+					Import.apply_to_profile(index, payload, skillset_index, {
+						unlock_part_ids = {},
+						install_part_ids = {},
+						missing_part_ids = {},
+						weapon_plans = weapon_plans
+					})
+				end
+			end)
 		end
 	)
 end

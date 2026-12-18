@@ -48,9 +48,14 @@ Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game 
   - `free_of_charge = false` charges cash (vanilla `wm_buy`)
 - Coins balance: `managers.custom_safehouse:coins()`
 
-### Crafted inventory
+### Crafted inventory / weapon buy
 - `managers.blackmarket:get_crafted_category_slot(category, slot)` for `primaries` / `secondaries` / `masks`
 - `managers.blackmarket:get_crafted_category(category)`
+- Free unlocked empty slot: `_get_free_weapon_slot(category)` / `is_weapon_slot_unlocked`
+- Unlock slot: `buy_unlock_weapon_slot(category, slot)` + `managers.money:get_buy_weapon_slot_price()` / `on_buy_weapon_slot`
+- Buy weapon: `on_buy_weapon_platform(category, weapon_id, slot, free)` + `get_weapon_price_modified` / `on_buy_weapon_platform`
+- Sell/replace: `on_sell_weapon(category, slot)`
+- Buyable check (basic): `weapon_unlocked(weapon_id)` — level/achievement detail messages deferred to v0.8
 
 ### Equip (used by import v0.4)
 - `equip_weapon(category, slot, skip_outfit)`

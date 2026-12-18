@@ -53,6 +53,39 @@ function Dialogs.show_message(title, text)
 	end
 end
 
+function Dialogs.show_buttons(title, text, buttons)
+	buttons = buttons or {}
+
+	if QuickMenu then
+		local items = {}
+		for _, btn in ipairs(buttons) do
+			items[#items + 1] = {
+				text = btn.text,
+				is_cancel_button = btn.cancel == true,
+				callback = btn.callback
+			}
+		end
+		QuickMenu:new(title, text, items, true)
+		return
+	end
+
+	if managers.system_menu then
+		local button_list = {}
+		for _, btn in ipairs(buttons) do
+			button_list[#button_list + 1] = {
+				text = btn.text,
+				cancel_button = btn.cancel == true,
+				callback_func = btn.callback
+			}
+		end
+		managers.system_menu:show({
+			title = title,
+			text = text,
+			button_list = button_list
+		})
+	end
+end
+
 function Dialogs.confirm(title, text, on_yes, on_no, yes_text, no_text)
 	local function run_no()
 		if on_no then
@@ -245,6 +278,16 @@ function Dialogs.format_import_summary(summary)
 		end
 	end
 
+	if summary.bought_weapons and #summary.bought_weapons > 0 then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = managers.localization:text("lqs_import_summary_bought_weapons", {
+			count = tostring(#summary.bought_weapons)
+		})
+		for _, entry in ipairs(summary.bought_weapons) do
+			lines[#lines + 1] = "- [" .. tostring(entry.weapon_key) .. "] " .. tostring(entry.name or entry.weapon_id)
+		end
+	end
+
 	if summary.unlocked_attachments and #summary.unlocked_attachments > 0 then
 		lines[#lines + 1] = ""
 		lines[#lines + 1] = managers.localization:text("lqs_import_summary_unlocked_attachments", {
@@ -296,6 +339,70 @@ function Dialogs.format_import_summary(summary)
 	end
 
 	return table.concat(lines, "\n")
+end
+
+function Dialogs.format_missing_weapons_preview(missing)
+	missing = missing or {}
+	if #missing == 0 then
+		return managers.localization:text("lqs_import_no_missing_weapons")
+	end
+
+	local lines = {
+		managers.localization:text("lqs_import_missing_weapons_preview", {
+			count = tostring(#missing)
+		})
+	}
+
+	for _, entry in ipairs(missing) do
+		if entry.buyable then
+			lines[#lines + 1] = managers.localization:text("lqs_import_missing_weapon_line", {
+				weapon = tostring(entry.weapon_key),
+				name = tostring(entry.name or entry.weapon_id),
+				price = LQS.Blackmarket.format_amount(entry.price)
+			})
+		else
+			lines[#lines + 1] = managers.localization:text("lqs_import_missing_weapon_locked_line", {
+				weapon = tostring(entry.weapon_key),
+				name = tostring(entry.name or entry.weapon_id),
+				reason = tostring(entry.reason or "locked")
+			})
+		end
+	end
+
+	return table.concat(lines, "\n")
+end
+
+function Dialogs.format_buy_weapon_prompt(entry, slot_price)
+	slot_price = tonumber(slot_price) or 0
+	local weapon_price = tonumber(entry.price) or 0
+	local total = weapon_price + slot_price
+	local cash = LQS.Blackmarket.cash_total()
+
+	if slot_price > 0 then
+		return managers.localization:text("lqs_import_buy_weapon_with_slot_prompt", {
+			weapon = tostring(entry.weapon_key),
+			name = tostring(entry.name or entry.weapon_id),
+			weapon_price = LQS.Blackmarket.format_amount(weapon_price),
+			slot_price = LQS.Blackmarket.format_amount(slot_price),
+			total = LQS.Blackmarket.format_amount(total),
+			cash = LQS.Blackmarket.format_amount(cash)
+		})
+	end
+
+	return managers.localization:text("lqs_import_buy_weapon_prompt", {
+		weapon = tostring(entry.weapon_key),
+		name = tostring(entry.name or entry.weapon_id),
+		price = LQS.Blackmarket.format_amount(weapon_price),
+		cash = LQS.Blackmarket.format_amount(cash)
+	})
+end
+
+function Dialogs.format_weapon_slot_full_prompt(entry)
+	return managers.localization:text("lqs_import_weapon_slot_full_prompt", {
+		weapon = tostring(entry.weapon_key),
+		name = tostring(entry.name or entry.weapon_id),
+		price = LQS.Blackmarket.format_amount(entry.price)
+	})
 end
 
 function Dialogs.format_missing_attachments_preview(missing)
