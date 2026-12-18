@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0] - Unreleased
+
+### Added
+- Clear skip reasons: DLC name, required level, achievement/skill lock
+- Same reasons on missing-weapon / missing-attachment previews and import summary
+- Paginated profile / skillset / replace-slot pickers (vanilla button dialogs have no mouse wheel)
+
+### Changed
+- Melee / throwable / armor skips report DLC / level / skill when possible
+- Perk deck DLC skips show the DLC display name
+
 ## [0.7.3] - Unreleased
 
 ### Added

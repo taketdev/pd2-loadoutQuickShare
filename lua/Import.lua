@@ -269,38 +269,36 @@ local function ask_replace_slot(entry, on_done)
 		return
 	end
 
-	local buttons = {}
+	local entries = {}
 	for _, slot_info in ipairs(replaceable) do
-		local info = slot_info
-		buttons[#buttons + 1] = {
+		entries[#entries + 1] = {
 			text = managers.localization:text("lqs_import_replace_slot_button", {
-				slot = tostring(info.slot),
-				name = tostring(info.name)
+				slot = tostring(slot_info.slot),
+				name = tostring(slot_info.name)
 			}),
-			callback = function()
-				offer_buy_weapon(entry, info.slot, false, info.slot, on_done)
-			end
+			value = slot_info.slot
 		}
 	end
 
-	buttons[#buttons + 1] = {
-		text = managers.localization:text("lqs_import_weapon_skip"),
-		cancel = true,
-		callback = function()
-			on_done({
-				action = "skip",
-				reason = "declined_replace"
-			})
-		end
-	}
-
-	LQS.Dialogs.show_buttons(
+	LQS.Dialogs.show_paged_picker(
 		managers.localization:text("lqs_import_replace_slot_title"),
 		managers.localization:text("lqs_import_replace_slot_prompt", {
 			weapon = tostring(entry.weapon_key),
 			name = tostring(entry.name or entry.weapon_id)
 		}),
-		buttons
+		entries,
+		"lqs_replace_slot_picker",
+		1,
+		function(slot)
+			if not slot then
+				on_done({
+					action = "skip",
+					reason = "declined_replace"
+				})
+				return
+			end
+			offer_buy_weapon(entry, slot, false, slot, on_done)
+		end
 	)
 end
 
@@ -308,7 +306,8 @@ local function resolve_one_missing_weapon(entry, on_done)
 	if not entry.buyable then
 		on_done({
 			action = "skip",
-			reason = entry.reason or "locked"
+			reason = entry.reason or "locked",
+			detail = entry.detail
 		})
 		return
 	end

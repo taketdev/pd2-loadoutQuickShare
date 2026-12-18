@@ -3,6 +3,7 @@ LQS = LQS or {}
 LQS.Dialogs = LQS.Dialogs or {}
 
 local Dialogs = LQS.Dialogs
+local PICKER_PAGE_SIZE = 10
 
 function Dialogs.profile_label(index)
 	local current = managers.multi_profile and managers.multi_profile:current_profile_index()
@@ -160,46 +161,71 @@ function Dialogs.skillset_label(index)
 	return name
 end
 
-function Dialogs.show_skillset_picker(title, text, on_select)
-	if not managers.skilltree or not managers.skilltree._global or not managers.skilltree._global.skill_switches then
-		Dialogs.show_message(title, managers.localization:text("lqs_error_no_skillsets"))
-		return
-	end
-
+-- Vanilla button dialogs do not support mouse-wheel scroll; paginate long lists instead.
+function Dialogs.show_paged_picker(title, text, entries, dialog_id, page, on_select)
 	if not managers.system_menu then
 		return
 	end
 
-	local dialog_id = "lqs_skillset_picker"
+	entries = entries or {}
+	page = math.max(1, tonumber(page) or 1)
+	local page_size = PICKER_PAGE_SIZE
+	local total_pages = math.max(1, math.ceil(#entries / page_size))
+	if page > total_pages then
+		page = total_pages
+	end
+
 	if managers.system_menu:is_active_by_id(dialog_id) then
 		managers.system_menu:close(dialog_id)
 	end
 
+	local from = (page - 1) * page_size + 1
+	local to = math.min(#entries, page * page_size)
+	local page_text = text
+	if total_pages > 1 then
+		page_text = text
+			.. "\n\n"
+			.. managers.localization:text("lqs_picker_page", {
+				page = tostring(page),
+				pages = tostring(total_pages)
+			})
+	end
+
 	local dialog_data = {
 		title = title,
-		text = text,
+		text = page_text,
 		button_list = {},
 		id = dialog_id
 	}
 
-	for i = 1, #managers.skilltree._global.skill_switches do
-		local index = i
-		local switch_data = managers.skilltree._global.skill_switches[index]
-		if switch_data and switch_data.unlocked then
-			table.insert(dialog_data.button_list, {
-				text = Dialogs.skillset_label(index),
-				callback_func = function()
-					if on_select then
-						on_select(index)
-					end
+	for i = from, to do
+		local entry = entries[i]
+		table.insert(dialog_data.button_list, {
+			text = entry.text,
+			callback_func = function()
+				if on_select then
+					on_select(entry.value)
 				end
-			})
-		end
+			end
+		})
 	end
 
-	if #dialog_data.button_list == 0 then
-		Dialogs.show_message(title, managers.localization:text("lqs_error_no_skillsets"))
-		return
+	if page > 1 then
+		table.insert(dialog_data.button_list, {
+			text = managers.localization:text("lqs_picker_prev"),
+			callback_func = function()
+				Dialogs.show_paged_picker(title, text, entries, dialog_id, page - 1, on_select)
+			end
+		})
+	end
+
+	if page < total_pages then
+		table.insert(dialog_data.button_list, {
+			text = managers.localization:text("lqs_picker_next"),
+			callback_func = function()
+				Dialogs.show_paged_picker(title, text, entries, dialog_id, page + 1, on_select)
+			end
+		})
 	end
 
 	table.insert(dialog_data.button_list, {
@@ -208,6 +234,31 @@ function Dialogs.show_skillset_picker(title, text, on_select)
 	})
 
 	managers.system_menu:show_buttons(dialog_data)
+end
+
+function Dialogs.show_skillset_picker(title, text, on_select)
+	if not managers.skilltree or not managers.skilltree._global or not managers.skilltree._global.skill_switches then
+		Dialogs.show_message(title, managers.localization:text("lqs_error_no_skillsets"))
+		return
+	end
+
+	local entries = {}
+	for i = 1, #managers.skilltree._global.skill_switches do
+		local switch_data = managers.skilltree._global.skill_switches[i]
+		if switch_data and switch_data.unlocked then
+			entries[#entries + 1] = {
+				text = Dialogs.skillset_label(i),
+				value = i
+			}
+		end
+	end
+
+	if #entries == 0 then
+		Dialogs.show_message(title, managers.localization:text("lqs_error_no_skillsets"))
+		return
+	end
+
+	Dialogs.show_paged_picker(title, text, entries, "lqs_skillset_picker", 1, on_select)
 end
 
 function Dialogs.show_profile_picker(title, text, on_select)
@@ -219,40 +270,54 @@ function Dialogs.show_profile_picker(title, text, on_select)
 		return
 	end
 
-	if not managers.system_menu then
-		return
-	end
-
-	local dialog_id = "lqs_profile_picker"
-	if managers.system_menu:is_active_by_id(dialog_id) then
-		managers.system_menu:close(dialog_id)
-	end
-
-	local dialog_data = {
-		title = title,
-		text = text,
-		button_list = {},
-		id = dialog_id
-	}
-
+	local entries = {}
 	for i = 1, managers.multi_profile:profile_count() do
-		local index = i
-		table.insert(dialog_data.button_list, {
-			text = Dialogs.profile_label(index),
-			callback_func = function()
-				if on_select then
-					on_select(index)
-				end
-			end
-		})
+		entries[#entries + 1] = {
+			text = Dialogs.profile_label(i),
+			value = i
+		}
 	end
 
-	table.insert(dialog_data.button_list, {
-		text = managers.localization:text("lqs_cancel"),
-		cancel_button = true
-	})
+	Dialogs.show_paged_picker(title, text, entries, "lqs_profile_picker", 1, on_select)
+end
 
-	managers.system_menu:show_buttons(dialog_data)
+function Dialogs.format_reason(reason, detail)
+	detail = detail or {}
+	reason = tostring(reason or "unknown")
+
+	if reason == "dlc_locked" then
+		return managers.localization:text("lqs_reason_dlc_locked", {
+			dlc = tostring(detail.dlc_name or detail.dlc or "?")
+		})
+	elseif reason == "level_locked" then
+		return managers.localization:text("lqs_reason_level_locked", {
+			level = tostring(detail.required_level or "?"),
+			player = tostring(detail.player_level or "?")
+		})
+	elseif reason == "achievement_locked" then
+		return managers.localization:text("lqs_reason_achievement_locked")
+	elseif reason == "skill_locked" then
+		return managers.localization:text("lqs_reason_skill_locked")
+	elseif reason == "not_owned" then
+		return managers.localization:text("lqs_reason_not_owned")
+	elseif reason == "cant_afford_cash" or reason == "cant_afford_cc" then
+		return managers.localization:text("lqs_reason_cant_afford")
+	elseif reason == "unlockable_only" then
+		return managers.localization:text("lqs_reason_unlockable_only")
+	elseif reason == "event_locked" then
+		return managers.localization:text("lqs_reason_event_locked")
+	elseif reason == "locked" then
+		return managers.localization:text("lqs_reason_locked")
+	elseif reason == "declined" or reason == "declined_replace" or reason == "slot_full_skipped" then
+		return managers.localization:text("lqs_reason_declined")
+	end
+
+	local key = "lqs_reason_" .. reason
+	if managers.localization and managers.localization.exists and managers.localization:exists(key) then
+		return managers.localization:text(key)
+	end
+
+	return reason
 end
 
 function Dialogs.format_import_summary(summary)
@@ -274,7 +339,7 @@ function Dialogs.format_import_summary(summary)
 
 	if summary.skipped and #summary.skipped > 0 then
 		for _, entry in ipairs(summary.skipped) do
-			lines[#lines + 1] = tostring(entry.key) .. " (" .. tostring(entry.reason) .. ")"
+			lines[#lines + 1] = tostring(entry.key) .. " — " .. Dialogs.format_reason(entry.reason, entry.detail)
 		end
 	end
 
@@ -364,7 +429,7 @@ function Dialogs.format_missing_weapons_preview(missing)
 			lines[#lines + 1] = managers.localization:text("lqs_import_missing_weapon_locked_line", {
 				weapon = tostring(entry.weapon_key),
 				name = tostring(entry.name or entry.weapon_id),
-				reason = tostring(entry.reason or "locked")
+				reason = Dialogs.format_reason(entry.reason or "locked", entry.detail)
 			})
 		end
 	end
@@ -420,7 +485,7 @@ function Dialogs.format_missing_attachments_preview(missing)
 	for _, entry in ipairs(missing) do
 		local suffix = ""
 		if entry.can_unlock_cc == false and entry.unlock_reason then
-			suffix = " [" .. tostring(entry.unlock_reason) .. "]"
+			suffix = " [" .. Dialogs.format_reason(entry.unlock_reason, entry.detail) .. "]"
 		end
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_costs_line", {
 			weapon = tostring(entry.weapon_key),

@@ -115,16 +115,48 @@ local function mark_applied(summary, key)
 	summary.applied[#summary.applied + 1] = key
 end
 
-local function mark_skipped(summary, key, reason)
+local function mark_skipped(summary, key, reason, detail)
 	summary.skipped[#summary.skipped + 1] = {
 		key = key,
-		reason = reason
+		reason = reason,
+		detail = detail
 	}
 end
 
 local function is_unlocked_table(group, id)
 	local data = Global.blackmarket_manager and Global.blackmarket_manager[group] and Global.blackmarket_manager[group][id]
 	return data and data.unlocked
+end
+
+local function diagnose_bm_item_lock(group, id, tweak_category)
+	if is_unlocked_table(group, id) then
+		return true, nil, nil
+	end
+
+	local td = tweak_data and tweak_data.blackmarket and tweak_data.blackmarket[tweak_category or group] and tweak_data.blackmarket[tweak_category or group][id]
+	local dlc = td and (td.dlc or td.global_value)
+	if dlc and not BM.is_dlc_content_unlocked(dlc) then
+		return false, "dlc_locked", {
+			dlc = dlc,
+			dlc_name = BM.dlc_display_name(dlc)
+		}
+	end
+
+	local data = Global.blackmarket_manager and Global.blackmarket_manager[group] and Global.blackmarket_manager[group][id]
+	if data and data.skill_based then
+		return false, "skill_locked", nil
+	end
+
+	local required_level = data and tonumber(data.level) or 0
+	local player_level = managers.experience and managers.experience:current_level() or 0
+	if required_level > 0 and player_level < required_level then
+		return false, "level_locked", {
+			required_level = required_level,
+			player_level = player_level
+		}
+	end
+
+	return false, "locked", nil
 end
 
 function BM.get_preferred_character()
@@ -301,8 +333,11 @@ function BM.apply_skills_payload(payload, summary, skillset_index)
 	local deck = payload and payload.specialization and tonumber(payload.specialization.deck)
 	if deck and deck > 0 then
 		local dlc = tweak_data:get_raw_value("skilltree", "specializations", deck, "dlc")
-		if dlc and managers.dlc and not managers.dlc:is_dlc_unlocked(dlc) then
-			mark_skipped(summary, "perk_deck", "dlc_locked")
+		if dlc and not BM.is_dlc_content_unlocked(dlc) then
+			mark_skipped(summary, "perk_deck", "dlc_locked", {
+				dlc = dlc,
+				dlc_name = BM.dlc_display_name(dlc)
+			})
 		else
 			skt:set_current_specialization(deck)
 			local current = digest(skt._global.specializations.current_specialization, 0)
@@ -504,6 +539,13 @@ end
 function BM.make_missing_attachment_entry(weapon_key, factory_id, weapon_id, part_id)
 	local global_value = BM.part_global_value(part_id)
 	local can_unlock, unlock_reason = BM.can_unlock_part_with_coins(part_id)
+	local detail = nil
+	if unlock_reason == "dlc_locked" then
+		detail = {
+			dlc = global_value,
+			dlc_name = BM.dlc_display_name(global_value)
+		}
+	end
 
 	return {
 		part_id = part_id,
@@ -517,7 +559,8 @@ function BM.make_missing_attachment_entry(weapon_key, factory_id, weapon_id, par
 		-- legacy alias used by older summary formatters
 		price = BM.part_modify_price(weapon_id, part_id, global_value),
 		can_unlock_cc = can_unlock == true,
-		unlock_reason = unlock_reason
+		unlock_reason = unlock_reason,
+		detail = detail
 	}
 end
 
@@ -809,7 +852,7 @@ function BM.apply_weapon_blueprint(category, slot, wanted, options, summary, wea
 				local entry = BM.make_missing_attachment_entry(weapon_key, wanted.factory_id, weapon_id, part_id)
 				entry.reason = reason
 				summary.missing_attachments[#summary.missing_attachments + 1] = entry
-				mark_skipped(summary, weapon_key .. "_attachment", reason)
+				mark_skipped(summary, weapon_key .. "_attachment", reason, entry.detail)
 			else
 				mark_skipped(summary, weapon_key .. "_attachment", reason or "failed")
 			end
@@ -886,30 +929,116 @@ function BM.weapon_slot_unlock_price()
 	return 0
 end
 
-function BM.is_weapon_unlocked_for_buy(weapon_id)
-	if not weapon_id then
-		return false, "missing_weapon"
+function BM.dlc_display_name(dlc_id)
+	if not dlc_id then
+		return nil
 	end
 
-	local blm = managers.blackmarket
-	if blm and blm.weapon_unlocked then
-		local ok, unlocked = pcall(function()
-			return blm:weapon_unlocked(weapon_id)
-		end)
-		if ok then
-			if unlocked then
-				return true
-			end
-			return false, "locked"
-		end
+	local gv = tweak_data and tweak_data.lootdrop and tweak_data.lootdrop.global_values and tweak_data.lootdrop.global_values[dlc_id]
+	if gv and gv.name_id and managers.localization then
+		return managers.localization:text(gv.name_id)
 	end
 
-	local data = Global.blackmarket_manager and Global.blackmarket_manager.weapons and Global.blackmarket_manager.weapons[weapon_id]
-	if data and data.unlocked then
+	if managers.localization and managers.localization.exists and managers.localization:exists(tostring(dlc_id)) then
+		return managers.localization:text(tostring(dlc_id))
+	end
+
+	return tostring(dlc_id)
+end
+
+function BM.is_dlc_content_unlocked(dlc_or_gv)
+	if not dlc_or_gv or dlc_or_gv == "normal" or dlc_or_gv == "infamous" then
 		return true
 	end
 
-	return false, "locked"
+	if not managers.dlc then
+		return true
+	end
+
+	return managers.dlc:is_dlc_unlocked(dlc_or_gv) and true or false
+end
+
+-- Returns: buyable (bool), reason (string), detail (table|nil)
+function BM.diagnose_weapon_lock(weapon_id)
+	if not weapon_id then
+		return false, "missing_weapon", nil
+	end
+
+	local data = Global.blackmarket_manager and Global.blackmarket_manager.weapons and Global.blackmarket_manager.weapons[weapon_id]
+	local blm = managers.blackmarket
+	local unlocked = data and data.unlocked
+
+	if unlocked == nil and blm and blm.weapon_unlocked then
+		local ok, result = pcall(function()
+			return blm:weapon_unlocked(weapon_id)
+		end)
+		if ok then
+			unlocked = result and true or false
+		end
+	end
+
+	if unlocked then
+		return true, nil, nil
+	end
+
+	local weapon_td = tweak_data and tweak_data.weapon and tweak_data.weapon[weapon_id]
+	local def = tweak_data and tweak_data.upgrades and tweak_data.upgrades.definitions and tweak_data.upgrades.definitions[weapon_id]
+	local dlc = (weapon_td and weapon_td.dlc) or (def and def.dlc)
+	local global_value = weapon_td and weapon_td.global_value
+
+	if dlc and not BM.is_dlc_content_unlocked(dlc) then
+		return false, "dlc_locked", {
+			dlc = dlc,
+			dlc_name = BM.dlc_display_name(dlc)
+		}
+	end
+
+	if global_value and not BM.is_dlc_content_unlocked(global_value) then
+		return false, "dlc_locked", {
+			dlc = global_value,
+			dlc_name = BM.dlc_display_name(global_value)
+		}
+	end
+
+	if data and data.func_based then
+		local fn = blm and blm[data.func_based]
+		local ok = true
+		if type(fn) == "function" then
+			local call_ok, result = pcall(fn, blm)
+			ok = call_ok and result and true or false
+		else
+			ok = false
+		end
+
+		if not ok then
+			return false, "achievement_locked", {
+				unlock_func = data.func_based
+			}
+		end
+	end
+
+	if data and data.skill_based then
+		return false, "skill_locked", nil
+	end
+
+	local required_level = data and tonumber(data.level) or 0
+	local player_level = managers.experience and managers.experience:current_level() or 0
+	if required_level > 0 and player_level < required_level then
+		return false, "level_locked", {
+			required_level = required_level,
+			player_level = player_level
+		}
+	end
+
+	return false, "locked", {
+		required_level = required_level > 0 and required_level or nil,
+		player_level = player_level
+	}
+end
+
+function BM.is_weapon_unlocked_for_buy(weapon_id)
+	local buyable, reason, detail = BM.diagnose_weapon_lock(weapon_id)
+	return buyable, reason, detail
 end
 
 function BM.find_empty_weapon_slot(category)
@@ -985,7 +1114,7 @@ function BM.collect_missing_weapons(payload)
 			local slot = BM.find_weapon_slot(category, wanted)
 			if not slot then
 				local weapon_id = BM.weapon_id_from_wanted(wanted)
-				local buyable, reason = BM.is_weapon_unlocked_for_buy(weapon_id)
+				local buyable, reason, detail = BM.is_weapon_unlocked_for_buy(weapon_id)
 				missing[#missing + 1] = {
 					weapon_key = key,
 					category = category,
@@ -995,7 +1124,8 @@ function BM.collect_missing_weapons(payload)
 					name = BM.weapon_display_name(weapon_id),
 					price = BM.weapon_buy_price(weapon_id),
 					buyable = buyable == true,
-					reason = reason
+					reason = reason,
+					detail = detail
 				}
 			end
 		end
@@ -1100,7 +1230,12 @@ function BM.apply_equipment_payload(payload, options)
 					replaced_slot = plan.replace_slot
 				}
 			else
-				mark_skipped(summary, key, (plan and plan.reason) or match or "not_owned")
+				mark_skipped(
+					summary,
+					key,
+					(plan and plan.reason) or match or "not_owned",
+					plan and plan.detail or nil
+				)
 				return
 			end
 		end
@@ -1146,29 +1281,32 @@ function BM.apply_equipment_payload(payload, options)
 	end
 
 	if payload.melee then
-		if is_unlocked_table("melee_weapons", payload.melee) then
+		local ok, reason, detail = diagnose_bm_item_lock("melee_weapons", payload.melee, "melee_weapons")
+		if ok then
 			blm:equip_melee_weapon(payload.melee)
 			mark_applied(summary, "melee")
 		else
-			mark_skipped(summary, "melee", "locked")
+			mark_skipped(summary, "melee", reason or "locked", detail)
 		end
 	end
 
 	if payload.grenade then
-		if is_unlocked_table("grenades", payload.grenade) then
+		local ok, reason, detail = diagnose_bm_item_lock("grenades", payload.grenade, "projectiles")
+		if ok then
 			blm:equip_grenade(payload.grenade)
 			mark_applied(summary, "grenade")
 		else
-			mark_skipped(summary, "grenade", "locked")
+			mark_skipped(summary, "grenade", reason or "locked", detail)
 		end
 	end
 
 	if payload.armor then
-		if is_unlocked_table("armors", payload.armor) then
+		local ok, reason, detail = diagnose_bm_item_lock("armors", payload.armor, "armors")
+		if ok then
 			blm:equip_armor(payload.armor)
 			mark_applied(summary, "armor")
 		else
-			mark_skipped(summary, "armor", "locked")
+			mark_skipped(summary, "armor", reason or "locked", detail)
 		end
 	end
 

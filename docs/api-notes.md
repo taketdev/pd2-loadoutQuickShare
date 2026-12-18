@@ -55,7 +55,9 @@ Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game 
 - Unlock slot: `buy_unlock_weapon_slot(category, slot)` + `managers.money:get_buy_weapon_slot_price()` / `on_buy_weapon_slot`
 - Buy weapon: `on_buy_weapon_platform(category, weapon_id, slot, free)` + `get_weapon_price_modified` / `on_buy_weapon_platform`
 - Sell/replace: `on_sell_weapon(category, slot)`
-- Buyable check (basic): `weapon_unlocked(weapon_id)` — level/achievement detail messages deferred to v0.8
+- Buyable check: `weapon_unlocked(weapon_id)` plus `Global.blackmarket_manager.weapons[id]` (`level`, `skill_based`, `func_based`) and DLC via `tweak_data.weapon` / `upgrades.definitions`
+- DLC name: `tweak_data.lootdrop.global_values[id].name_id`
+- Note: vanilla `system_menu:show_buttons` has no mouse-wheel scroll — LQS paginates long pickers
 
 ### Equip (used by import v0.4)
 - `equip_weapon(category, slot, skip_outfit)`
