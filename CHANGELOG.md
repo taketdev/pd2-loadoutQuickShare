@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.2] - Unreleased
+
+### Added
+- When CC or cash is not enough for all attachments: ask **buy what I can** vs **buy nothing**
+- Partial picks are greedy in list order and shown before confirming
+
+### Notes
+- Full-afford path still uses the normal Yes/No unlock and install dialogs from 0.7.1
+
 ## [0.7.1] - Unreleased
 
 ### Changed

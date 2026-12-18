@@ -53,17 +53,20 @@ function Dialogs.show_message(title, text)
 	end
 end
 
-function Dialogs.confirm(title, text, on_yes, on_no)
+function Dialogs.confirm(title, text, on_yes, on_no, yes_text, no_text)
 	local function run_no()
 		if on_no then
 			on_no()
 		end
 	end
 
+	yes_text = yes_text or managers.localization:text("lqs_confirm_yes")
+	no_text = no_text or managers.localization:text("lqs_confirm_no")
+
 	if QuickMenu then
 		QuickMenu:new(title, text, {
 			{
-				text = managers.localization:text("lqs_confirm_yes"),
+				text = yes_text,
 				callback = function()
 					if on_yes then
 						on_yes()
@@ -71,7 +74,7 @@ function Dialogs.confirm(title, text, on_yes, on_no)
 				end
 			},
 			{
-				text = managers.localization:text("lqs_confirm_no"),
+				text = no_text,
 				is_cancel_button = true,
 				callback = run_no
 			}
@@ -85,7 +88,7 @@ function Dialogs.confirm(title, text, on_yes, on_no)
 			text = text,
 			button_list = {
 				{
-					text = managers.localization:text("lqs_confirm_yes"),
+					text = yes_text,
 					callback_func = function()
 						if on_yes then
 							on_yes()
@@ -93,7 +96,7 @@ function Dialogs.confirm(title, text, on_yes, on_no)
 					end
 				},
 				{
-					text = managers.localization:text("lqs_confirm_no"),
+					text = no_text,
 					cancel_button = true,
 					callback_func = run_no
 				}
@@ -372,6 +375,52 @@ function Dialogs.format_install_attachments_prompt(missing)
 
 	if cash < total then
 		lines[#lines + 1] = managers.localization:text("lqs_import_install_cant_afford")
+	end
+
+	return table.concat(lines, "\n")
+end
+
+function Dialogs.format_partial_unlock_prompt(all_entries, affordable, coins, partial_total)
+	local lines = {
+		managers.localization:text("lqs_import_partial_unlock_prompt", {
+			need = tostring(#(all_entries or {})),
+			can = tostring(#(affordable or {})),
+			total = tostring(LQS.Blackmarket.missing_attachments_total_cc(all_entries)),
+			partial = tostring(partial_total or 0),
+			coins = tostring(coins or 0)
+		})
+	}
+
+	lines[#lines + 1] = managers.localization:text("lqs_import_partial_list_header")
+	for _, entry in ipairs(affordable or {}) do
+		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cc_line", {
+			weapon = tostring(entry.weapon_key),
+			name = tostring(entry.name or entry.part_id),
+			cc = tostring(tonumber(entry.cc_price) or 0)
+		})
+	end
+
+	return table.concat(lines, "\n")
+end
+
+function Dialogs.format_partial_install_prompt(all_entries, affordable, cash, partial_total)
+	local lines = {
+		managers.localization:text("lqs_import_partial_install_prompt", {
+			need = tostring(#(all_entries or {})),
+			can = tostring(#(affordable or {})),
+			total = tostring(LQS.Blackmarket.missing_attachments_total_cash(all_entries)),
+			partial = tostring(partial_total or 0),
+			cash = tostring(cash or 0)
+		})
+	}
+
+	lines[#lines + 1] = managers.localization:text("lqs_import_partial_list_header")
+	for _, entry in ipairs(affordable or {}) do
+		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cash_line", {
+			weapon = tostring(entry.weapon_key),
+			name = tostring(entry.name or entry.part_id),
+			cash = tostring(tonumber(entry.cash_price or entry.price) or 0)
+		})
 	end
 
 	return table.concat(lines, "\n")

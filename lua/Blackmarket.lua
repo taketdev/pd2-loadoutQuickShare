@@ -600,6 +600,33 @@ function BM.missing_attachments_total_price(missing)
 	return BM.missing_attachments_total_cash(missing)
 end
 
+function BM.part_id_set_from_entries(entries)
+	local set = {}
+	for _, entry in ipairs(entries or {}) do
+		if entry.part_id then
+			set[entry.part_id] = true
+		end
+	end
+	return set
+end
+
+-- Greedy pick in list order while budget lasts.
+function BM.pick_affordable_entries(entries, price_key, budget)
+	local picked = {}
+	local remaining = tonumber(budget) or 0
+	price_key = price_key or "cash_price"
+
+	for _, entry in ipairs(entries or {}) do
+		local price = tonumber(entry[price_key] or entry.price) or 0
+		if price <= remaining then
+			picked[#picked + 1] = entry
+			remaining = remaining - price
+		end
+	end
+
+	return picked, remaining
+end
+
 function BM.find_part_inventory_global_value(part_id)
 	local preferred = BM.part_global_value(part_id)
 	local blm = managers.blackmarket
@@ -655,7 +682,21 @@ function BM.unlock_part_with_coins(part_id)
 	return true, "unlocked"
 end
 
--- options: unlock_missing (CC), install_missing (cash attach for previously-missing parts)
+local function allow_unlock_part(options, part_id)
+	if options.unlock_part_ids then
+		return options.unlock_part_ids[part_id] == true
+	end
+	return options.unlock_missing == true
+end
+
+local function allow_install_missing_part(options, part_id)
+	if options.install_part_ids then
+		return options.install_part_ids[part_id] == true
+	end
+	return options.install_missing == true
+end
+
+-- options: unlock_part_ids / install_part_ids (preferred) or unlock_missing / install_missing
 function BM.install_weapon_part(category, slot, part_id, options)
 	options = options or {}
 	if options == true then
@@ -666,8 +707,6 @@ function BM.install_weapon_part(category, slot, part_id, options)
 		}
 	end
 
-	local unlock_missing = options.unlock_missing == true
-	local install_missing = options.install_missing == true
 	local blm = managers.blackmarket
 	local crafted = blm and blm:get_crafted_category_slot(category, slot)
 	if not crafted then
@@ -683,7 +722,7 @@ function BM.install_weapon_part(category, slot, part_id, options)
 	end
 
 	local owned = BM.is_part_owned(part_id)
-	if not owned and unlock_missing then
+	if not owned and allow_unlock_part(options, part_id) then
 		local ok, unlock_reason = BM.unlock_part_with_coins(part_id)
 		if not ok then
 			return false, unlock_reason or "not_owned"
@@ -700,11 +739,11 @@ function BM.install_weapon_part(category, slot, part_id, options)
 	-- Already-owned parts (not from the CC unlock path this import): install free of cash charge.
 	-- Missing parts the user confirmed to attach: charge cash like vanilla wm_buy.
 	local was_missing = options.missing_part_ids and options.missing_part_ids[part_id] == true
-	if was_missing and not install_missing then
+	if was_missing and not allow_install_missing_part(options, part_id) then
 		return true, "unlocked_only"
 	end
 
-	if was_missing and install_missing then
+	if was_missing and allow_install_missing_part(options, part_id) then
 		local price = BM.part_modify_price(crafted.weapon_id, part_id, global_value)
 		if BM.cash_total() < price then
 			return false, "cant_afford_cash"
@@ -857,6 +896,8 @@ function BM.apply_equipment_payload(payload, options)
 		BM.apply_weapon_blueprint(category, slot, wanted, {
 			unlock_missing = options.unlock_missing == true,
 			install_missing = options.install_missing == true or options.buy_missing == true,
+			unlock_part_ids = options.unlock_part_ids,
+			install_part_ids = options.install_part_ids,
 			missing_part_ids = options.missing_part_ids or {}
 		}, summary, key)
 	end
