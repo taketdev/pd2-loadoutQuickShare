@@ -6,6 +6,9 @@
 - When CC or cash is not enough for all attachments: ask **buy what I can** vs **buy nothing**
 - Partial picks are greedy in list order and shown before confirming
 
+### Fixed
+- Continental Coin / cash amounts in dialogs show whole numbers (no decimal leftovers)
+
 ### Notes
 - Full-afford path still uses the normal Yes/No unlock and install dialogs from 0.7.1
 

@@ -281,8 +281,8 @@ function Dialogs.format_import_summary(summary)
 			lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_costs_line", {
 				weapon = tostring(entry.weapon_key),
 				name = tostring(entry.name or entry.part_id),
-				cc = tostring(tonumber(entry.cc_price) or 0),
-				cash = tostring(tonumber(entry.cash_price or entry.price) or 0)
+				cc = LQS.Blackmarket.format_amount(entry.cc_price),
+				cash = LQS.Blackmarket.format_amount(entry.cash_price or entry.price)
 			})
 		end
 	end
@@ -318,8 +318,8 @@ function Dialogs.format_missing_attachments_preview(missing)
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_costs_line", {
 			weapon = tostring(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
-			cc = tostring(tonumber(entry.cc_price) or 0),
-			cash = tostring(tonumber(entry.cash_price or entry.price) or 0)
+			cc = LQS.Blackmarket.format_amount(entry.cc_price),
+			cash = LQS.Blackmarket.format_amount(entry.cash_price or entry.price)
 		}) .. suffix
 	end
 
@@ -333,8 +333,8 @@ function Dialogs.format_unlock_attachments_prompt(missing)
 	local lines = {
 		managers.localization:text("lqs_import_unlock_attachments_prompt", {
 			count = tostring(#missing),
-			total = tostring(total),
-			coins = tostring(coins)
+			total = LQS.Blackmarket.format_amount(total),
+			coins = LQS.Blackmarket.format_amount(coins)
 		})
 	}
 
@@ -342,7 +342,7 @@ function Dialogs.format_unlock_attachments_prompt(missing)
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cc_line", {
 			weapon = tostring(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
-			cc = tostring(tonumber(entry.cc_price) or 0)
+			cc = LQS.Blackmarket.format_amount(entry.cc_price)
 		})
 	end
 
@@ -360,8 +360,8 @@ function Dialogs.format_install_attachments_prompt(missing)
 	local lines = {
 		managers.localization:text("lqs_import_install_attachments_prompt", {
 			count = tostring(#missing),
-			total = tostring(total),
-			cash = tostring(cash)
+			total = LQS.Blackmarket.format_amount(total),
+			cash = LQS.Blackmarket.format_amount(cash)
 		})
 	}
 
@@ -369,7 +369,7 @@ function Dialogs.format_install_attachments_prompt(missing)
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cash_line", {
 			weapon = tostring(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
-			cash = tostring(tonumber(entry.cash_price or entry.price) or 0)
+			cash = LQS.Blackmarket.format_amount(entry.cash_price or entry.price)
 		})
 	end
 
@@ -385,9 +385,9 @@ function Dialogs.format_partial_unlock_prompt(all_entries, affordable, coins, pa
 		managers.localization:text("lqs_import_partial_unlock_prompt", {
 			need = tostring(#(all_entries or {})),
 			can = tostring(#(affordable or {})),
-			total = tostring(LQS.Blackmarket.missing_attachments_total_cc(all_entries)),
-			partial = tostring(partial_total or 0),
-			coins = tostring(coins or 0)
+			total = LQS.Blackmarket.format_amount(LQS.Blackmarket.missing_attachments_total_cc(all_entries)),
+			partial = LQS.Blackmarket.format_amount(partial_total),
+			coins = LQS.Blackmarket.format_amount(coins)
 		})
 	}
 
@@ -396,7 +396,7 @@ function Dialogs.format_partial_unlock_prompt(all_entries, affordable, coins, pa
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cc_line", {
 			weapon = tostring(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
-			cc = tostring(tonumber(entry.cc_price) or 0)
+			cc = LQS.Blackmarket.format_amount(entry.cc_price)
 		})
 	end
 
@@ -408,9 +408,9 @@ function Dialogs.format_partial_install_prompt(all_entries, affordable, cash, pa
 		managers.localization:text("lqs_import_partial_install_prompt", {
 			need = tostring(#(all_entries or {})),
 			can = tostring(#(affordable or {})),
-			total = tostring(LQS.Blackmarket.missing_attachments_total_cash(all_entries)),
-			partial = tostring(partial_total or 0),
-			cash = tostring(cash or 0)
+			total = LQS.Blackmarket.format_amount(LQS.Blackmarket.missing_attachments_total_cash(all_entries)),
+			partial = LQS.Blackmarket.format_amount(partial_total),
+			cash = LQS.Blackmarket.format_amount(cash)
 		})
 	}
 
@@ -419,7 +419,7 @@ function Dialogs.format_partial_install_prompt(all_entries, affordable, cash, pa
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cash_line", {
 			weapon = tostring(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
-			cash = tostring(tonumber(entry.cash_price or entry.price) or 0)
+			cash = LQS.Blackmarket.format_amount(entry.cash_price or entry.price)
 		})
 	end
 

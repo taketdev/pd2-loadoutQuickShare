@@ -435,29 +435,35 @@ end
 function BM.part_coin_cost(part_id)
 	local factory_part = tweak_data and tweak_data.weapon and tweak_data.weapon.factory and tweak_data.weapon.factory.parts and tweak_data.weapon.factory.parts[part_id]
 	local prices = tweak_data and tweak_data.safehouse and tweak_data.safehouse.prices
-	if not prices then
-		return 6
+	local cost = 6
+	if prices then
+		if factory_part and factory_part.is_event_mod then
+			cost = prices.event_weapon_mod or prices.weapon_mod or 6
+		else
+			cost = prices.weapon_mod or 6
+		end
 	end
 
-	if factory_part and factory_part.is_event_mod then
-		return prices.event_weapon_mod or prices.weapon_mod or 6
-	end
-
-	return prices.weapon_mod or 6
+	return math.floor(tonumber(cost) or 6)
 end
 
 function BM.coins_total()
 	if managers.custom_safehouse and managers.custom_safehouse.coins then
-		return managers.custom_safehouse:coins() or 0
+		-- Digest values can be floats; UI and prices use whole coins.
+		return math.floor(managers.custom_safehouse:coins() or 0)
 	end
 	return 0
 end
 
 function BM.cash_total()
 	if managers.money and managers.money.total then
-		return managers.money:total() or 0
+		return math.floor(managers.money:total() or 0)
 	end
 	return 0
+end
+
+function BM.format_amount(value)
+	return tostring(math.floor(tonumber(value) or 0))
 end
 
 function BM.can_unlock_part_with_coins(part_id)
