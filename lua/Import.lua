@@ -1,4 +1,4 @@
--- Loadout import (equipment + skills + optional attachment purchase)
+-- Loadout import (equipment + skills + optional CC unlock / cash attach)
 LQS = LQS or {}
 LQS.Import = LQS.Import or {}
 
@@ -38,10 +38,23 @@ function Import.decode_clipboard()
 	return payload, code
 end
 
-function Import.apply_to_profile(index, payload, skillset_index, buy_missing)
+local function missing_part_id_set(missing)
+	local set = {}
+	for _, entry in ipairs(missing or {}) do
+		if entry.part_id then
+			set[entry.part_id] = true
+		end
+	end
+	return set
+end
+
+function Import.apply_to_profile(index, payload, skillset_index, flags)
+	flags = flags or {}
 	local summary, err = LQS.Blackmarket.apply_payload_to_profile(index, payload, {
 		skillset_index = skillset_index,
-		buy_missing = buy_missing == true
+		unlock_missing = flags.unlock_missing == true,
+		install_missing = flags.install_missing == true,
+		missing_part_ids = flags.missing_part_ids or {}
 	})
 	if not summary then
 		LQS.Dialogs.show_message(
@@ -53,7 +66,16 @@ function Import.apply_to_profile(index, payload, skillset_index, buy_missing)
 		return false
 	end
 
-	LQS:log("Imported loadout into profile " .. tostring(index) .. " skillset " .. tostring(skillset_index) .. " buy_missing=" .. tostring(buy_missing))
+	LQS:log(
+		"Imported loadout into profile "
+			.. tostring(index)
+			.. " skillset "
+			.. tostring(skillset_index)
+			.. " unlock="
+			.. tostring(flags.unlock_missing == true)
+			.. " install="
+			.. tostring(flags.install_missing == true)
+	)
 	LQS.Dialogs.show_message(
 		managers.localization:text("lqs_import_title"),
 		managers.localization:text("lqs_import_success_header", {
@@ -64,24 +86,83 @@ function Import.apply_to_profile(index, payload, skillset_index, buy_missing)
 	return true
 end
 
-function Import.ask_buy_then_apply(index, payload, skillset_index, missing)
-	local total = LQS.Blackmarket.missing_attachments_total_price(missing)
+function Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_missing)
+	local part_ids = missing_part_id_set(missing)
+	local installable = {}
+
+	-- After optional CC unlock, only parts that are / will be owned can be attached for cash.
+	for _, entry in ipairs(missing or {}) do
+		local will_own = unlock_missing and entry.can_unlock_cc
+		local already = LQS.Blackmarket.is_part_owned(entry.part_id)
+		if will_own or already then
+			installable[#installable + 1] = entry
+		end
+	end
+
+	local function apply_flags(install_missing)
+		Import.apply_to_profile(index, payload, skillset_index, {
+			unlock_missing = unlock_missing == true,
+			install_missing = install_missing == true,
+			missing_part_ids = part_ids
+		})
+	end
+
+	if #installable == 0 then
+		apply_flags(false)
+		return
+	end
+
+	local total_cash = LQS.Blackmarket.missing_attachments_total_cash(installable)
 	local cash = LQS.Blackmarket.cash_total()
 
-	if cash < total then
-		-- Not enough cash: import without purchases; summary lists what stayed missing.
-		Import.apply_to_profile(index, payload, skillset_index, false)
+	-- v0.7.2 will ask partial vs nothing; for now skip cash attach if total unaffordable.
+	if cash < total_cash then
+		apply_flags(false)
 		return
 	end
 
 	LQS.Dialogs.confirm(
-		managers.localization:text("lqs_import_buy_title"),
-		LQS.Dialogs.format_buy_attachments_prompt(missing),
+		managers.localization:text("lqs_import_install_title"),
+		LQS.Dialogs.format_install_attachments_prompt(installable),
 		function()
-			Import.apply_to_profile(index, payload, skillset_index, true)
+			apply_flags(true)
 		end,
 		function()
-			Import.apply_to_profile(index, payload, skillset_index, false)
+			apply_flags(false)
+		end
+	)
+end
+
+function Import.ask_unlock_then_install(index, payload, skillset_index, missing)
+	local unlockable = LQS.Blackmarket.filter_unlockable_attachments(missing)
+
+	local function continue_with(unlock_missing)
+		Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_missing)
+	end
+
+	if #unlockable == 0 then
+		-- Nothing purchasable with CC (DLC / unlockable-only / etc.) → still offer cash attach if somehow owned.
+		continue_with(false)
+		return
+	end
+
+	local total_cc = LQS.Blackmarket.missing_attachments_total_cc(unlockable)
+	local coins = LQS.Blackmarket.coins_total()
+
+	-- v0.7.2 will ask partial vs nothing; for now skip CC unlock if total unaffordable.
+	if coins < total_cc then
+		continue_with(false)
+		return
+	end
+
+	LQS.Dialogs.confirm(
+		managers.localization:text("lqs_import_unlock_title"),
+		LQS.Dialogs.format_unlock_attachments_prompt(unlockable),
+		function()
+			continue_with(true)
+		end,
+		function()
+			continue_with(false)
 		end
 	)
 end
@@ -100,9 +181,13 @@ function Import.confirm_and_apply(index, payload, skillset_index)
 		confirm_text,
 		function()
 			if #missing > 0 then
-				Import.ask_buy_then_apply(index, payload, skillset_index, missing)
+				Import.ask_unlock_then_install(index, payload, skillset_index, missing)
 			else
-				Import.apply_to_profile(index, payload, skillset_index, false)
+				Import.apply_to_profile(index, payload, skillset_index, {
+					unlock_missing = false,
+					install_missing = false,
+					missing_part_ids = {}
+				})
 			end
 		end
 	)

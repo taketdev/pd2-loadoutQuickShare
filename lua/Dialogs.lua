@@ -242,6 +242,16 @@ function Dialogs.format_import_summary(summary)
 		end
 	end
 
+	if summary.unlocked_attachments and #summary.unlocked_attachments > 0 then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = managers.localization:text("lqs_import_summary_unlocked_attachments", {
+			count = tostring(#summary.unlocked_attachments)
+		})
+		for _, entry in ipairs(summary.unlocked_attachments) do
+			lines[#lines + 1] = "- [" .. tostring(entry.weapon_key) .. "] " .. tostring(entry.name or entry.part_id)
+		end
+	end
+
 	if summary.bought_attachments and #summary.bought_attachments > 0 then
 		lines[#lines + 1] = ""
 		lines[#lines + 1] = managers.localization:text("lqs_import_summary_bought_attachments", {
@@ -265,11 +275,11 @@ function Dialogs.format_import_summary(summary)
 			count = tostring(#summary.missing_attachments)
 		})
 		for _, entry in ipairs(summary.missing_attachments) do
-			local price = tonumber(entry.price) or 0
-			lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_line", {
+			lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_costs_line", {
 				weapon = tostring(entry.weapon_key),
 				name = tostring(entry.name or entry.part_id),
-				price = tostring(price)
+				cc = tostring(tonumber(entry.cc_price) or 0),
+				cash = tostring(tonumber(entry.cash_price or entry.price) or 0)
 			})
 		end
 	end
@@ -298,22 +308,54 @@ function Dialogs.format_missing_attachments_preview(missing)
 	}
 
 	for _, entry in ipairs(missing) do
-		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_line", {
+		local suffix = ""
+		if entry.can_unlock_cc == false and entry.unlock_reason then
+			suffix = " [" .. tostring(entry.unlock_reason) .. "]"
+		end
+		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_costs_line", {
 			weapon = tostring(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
-			price = tostring(tonumber(entry.price) or 0)
-		})
+			cc = tostring(tonumber(entry.cc_price) or 0),
+			cash = tostring(tonumber(entry.cash_price or entry.price) or 0)
+		}) .. suffix
 	end
 
 	return table.concat(lines, "\n")
 end
 
-function Dialogs.format_buy_attachments_prompt(missing)
+function Dialogs.format_unlock_attachments_prompt(missing)
 	missing = missing or {}
-	local total = LQS.Blackmarket.missing_attachments_total_price(missing)
+	local total = LQS.Blackmarket.missing_attachments_total_cc(missing)
+	local coins = LQS.Blackmarket.coins_total()
+	local lines = {
+		managers.localization:text("lqs_import_unlock_attachments_prompt", {
+			count = tostring(#missing),
+			total = tostring(total),
+			coins = tostring(coins)
+		})
+	}
+
+	for _, entry in ipairs(missing) do
+		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cc_line", {
+			weapon = tostring(entry.weapon_key),
+			name = tostring(entry.name or entry.part_id),
+			cc = tostring(tonumber(entry.cc_price) or 0)
+		})
+	end
+
+	if coins < total then
+		lines[#lines + 1] = managers.localization:text("lqs_import_unlock_cant_afford")
+	end
+
+	return table.concat(lines, "\n")
+end
+
+function Dialogs.format_install_attachments_prompt(missing)
+	missing = missing or {}
+	local total = LQS.Blackmarket.missing_attachments_total_cash(missing)
 	local cash = LQS.Blackmarket.cash_total()
 	local lines = {
-		managers.localization:text("lqs_import_buy_attachments_prompt", {
+		managers.localization:text("lqs_import_install_attachments_prompt", {
 			count = tostring(#missing),
 			total = tostring(total),
 			cash = tostring(cash)
@@ -321,15 +363,15 @@ function Dialogs.format_buy_attachments_prompt(missing)
 	}
 
 	for _, entry in ipairs(missing) do
-		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_line", {
+		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cash_line", {
 			weapon = tostring(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
-			price = tostring(tonumber(entry.price) or 0)
+			cash = tostring(tonumber(entry.cash_price or entry.price) or 0)
 		})
 	end
 
 	if cash < total then
-		lines[#lines + 1] = managers.localization:text("lqs_import_buy_attachments_cant_afford")
+		lines[#lines + 1] = managers.localization:text("lqs_import_install_cant_afford")
 	end
 
 	return table.concat(lines, "\n")

@@ -35,12 +35,18 @@ Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game 
 - `Application:set_clipboard(text)`
 - `Application:get_clipboard()`
 
-### Weapon mod ownership / purchase
-- `has_inventory_item(global_value, "weapon_mods", part_id)`
-- `get_item_amount(global_value, "weapon_mods", part_id, true)`
-- Price: `managers.money:get_weapon_modify_price(weapon_id, part_id, global_value)` (cash)
-- Apply path for v0.7: `buy_and_modify_weapon(category, slot, global_value, part_id, ...)`
-- Note: Continental Coins are safehouse currency; weapon mods use spending cash
+### Weapon mod ownership / purchase (two-step)
+- Ownership: `has_inventory_item(global_value, "weapon_mods", part_id)` / `get_item_amount(...)`
+- **CC unlock** (into inventory, vanilla `BlackMarketGui:_confirm_purchase_weapon_mod_callback`):
+  - Cost: `tweak_data.safehouse.prices.weapon_mod` (or `event_weapon_mod`)
+  - `managers.blackmarket:add_to_inventory(global_value, "weapon_mods", part_id, true)`
+  - `managers.custom_safehouse:deduct_coins(cost, reason)`
+  - Not buyable with CC if `is_a_unlockable == true`, event-locked, or DLC locked
+- **Cash install** (onto crafted weapon):
+  - Price: `managers.money:get_weapon_modify_price(weapon_id, part_id, global_value)`
+  - `buy_and_modify_weapon(category, slot, global_value, part_id, free_of_charge, no_consume)`
+  - `free_of_charge = false` charges cash (vanilla `wm_buy`)
+- Coins balance: `managers.custom_safehouse:coins()`
 
 ### Crafted inventory
 - `managers.blackmarket:get_crafted_category_slot(category, slot)` for `primaries` / `secondaries` / `masks`

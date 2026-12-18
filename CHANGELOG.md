@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.1] - Unreleased
+
+### Changed
+- Missing attachments use the real two-step vanilla flow:
+  1. Unlock with Continental Coins (own confirm dialog)
+  2. Install onto weapons with cash (own “attach now?” dialog)
+- Preview / summary show CC + cash costs separately
+- Achievement-only / event-locked / DLC-locked parts are not offered for CC unlock
+
+### Notes
+- If total CC or cash is too low, that step is skipped for now (partial buy comes in 0.7.2)
+- Already-owned attachments still auto-install without the cash dialog
+
 ## [0.7.0] - Unreleased
 
 ### Added
@@ -8,8 +21,7 @@
 - Summary shows bought / installed / still missing attachments
 
 ### Notes
-- Uses vanilla `buy_and_modify_weapon` + cash prices (not Continental Coins)
-- If cash is too low or the player declines, import continues with owned/default parts only
+- Initial cash-only path; corrected to CC → cash in 0.7.1
 
 ## [0.6.0] - Unreleased
 

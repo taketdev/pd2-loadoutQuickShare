@@ -432,6 +432,89 @@ function BM.part_modify_price(weapon_id, part_id, global_value)
 	return 0
 end
 
+function BM.part_coin_cost(part_id)
+	local factory_part = tweak_data and tweak_data.weapon and tweak_data.weapon.factory and tweak_data.weapon.factory.parts and tweak_data.weapon.factory.parts[part_id]
+	local prices = tweak_data and tweak_data.safehouse and tweak_data.safehouse.prices
+	if not prices then
+		return 6
+	end
+
+	if factory_part and factory_part.is_event_mod then
+		return prices.event_weapon_mod or prices.weapon_mod or 6
+	end
+
+	return prices.weapon_mod or 6
+end
+
+function BM.coins_total()
+	if managers.custom_safehouse and managers.custom_safehouse.coins then
+		return managers.custom_safehouse:coins() or 0
+	end
+	return 0
+end
+
+function BM.cash_total()
+	if managers.money and managers.money.total then
+		return managers.money:total() or 0
+	end
+	return 0
+end
+
+function BM.can_unlock_part_with_coins(part_id)
+	if not part_id then
+		return false, "missing_part"
+	end
+
+	if managers.custom_safehouse and managers.custom_safehouse.unlocked and not managers.custom_safehouse:unlocked() then
+		return false, "safehouse_locked"
+	end
+
+	local factory_part = tweak_data and tweak_data.weapon and tweak_data.weapon.factory and tweak_data.weapon.factory.parts and tweak_data.weapon.factory.parts[part_id]
+	if not factory_part then
+		return false, "unknown_part"
+	end
+
+	-- Achievement / unlockable parts cannot be bought with Continental Coins.
+	if factory_part.is_a_unlockable == true then
+		return false, "unlockable_only"
+	end
+
+	-- Event mods that are still locked cannot be purchased yet.
+	if factory_part.is_event_mod and type(factory_part.is_event_mod) == "string" then
+		return false, "event_locked"
+	end
+
+	local global_value = BM.part_global_value(part_id)
+	if global_value and managers.dlc and tweak_data.lootdrop and tweak_data.lootdrop.global_values then
+		local gv = tweak_data.lootdrop.global_values[global_value]
+		if gv and gv.dlc and not managers.dlc:is_dlc_unlocked(global_value) then
+			return false, "dlc_locked"
+		end
+	end
+
+	return true
+end
+
+function BM.make_missing_attachment_entry(weapon_key, factory_id, weapon_id, part_id)
+	local global_value = BM.part_global_value(part_id)
+	local can_unlock, unlock_reason = BM.can_unlock_part_with_coins(part_id)
+
+	return {
+		part_id = part_id,
+		weapon_key = weapon_key,
+		factory_id = factory_id,
+		weapon_id = weapon_id,
+		global_value = global_value,
+		name = BM.part_display_name(part_id),
+		cc_price = BM.part_coin_cost(part_id),
+		cash_price = BM.part_modify_price(weapon_id, part_id, global_value),
+		-- legacy alias used by older summary formatters
+		price = BM.part_modify_price(weapon_id, part_id, global_value),
+		can_unlock_cc = can_unlock == true,
+		unlock_reason = unlock_reason
+	}
+end
+
 function BM.analyze_weapon_attachments(weapon_key, wanted)
 	local result = {
 		weapon_key = weapon_key,
@@ -460,17 +543,7 @@ function BM.analyze_weapon_attachments(weapon_key, wanted)
 		elseif BM.is_part_owned(part_id) then
 			result.owned[#result.owned + 1] = part_id
 		else
-			local global_value = BM.part_global_value(part_id)
-			result.missing[#result.missing + 1] = {
-				part_id = part_id,
-				weapon_key = weapon_key,
-				factory_id = factory_id,
-				weapon_id = weapon_id,
-				global_value = global_value,
-				price = BM.part_modify_price(weapon_id, part_id, global_value),
-				name = BM.part_display_name(part_id),
-				currency = "cash"
-			}
+			result.missing[#result.missing + 1] = BM.make_missing_attachment_entry(weapon_key, factory_id, weapon_id, part_id)
 		end
 	end
 
@@ -496,19 +569,35 @@ function BM.collect_missing_attachments(payload)
 	return missing
 end
 
-function BM.missing_attachments_total_price(missing)
+function BM.filter_unlockable_attachments(missing)
+	local unlockable = {}
+	for _, entry in ipairs(missing or {}) do
+		if entry.can_unlock_cc then
+			unlockable[#unlockable + 1] = entry
+		end
+	end
+	return unlockable
+end
+
+function BM.missing_attachments_total_cc(missing)
 	local total = 0
 	for _, entry in ipairs(missing or {}) do
-		total = total + (tonumber(entry.price) or 0)
+		total = total + (tonumber(entry.cc_price) or 0)
 	end
 	return total
 end
 
-function BM.cash_total()
-	if managers.money and managers.money.total then
-		return managers.money:total() or 0
+function BM.missing_attachments_total_cash(missing)
+	local total = 0
+	for _, entry in ipairs(missing or {}) do
+		total = total + (tonumber(entry.cash_price or entry.price) or 0)
 	end
-	return 0
+	return total
+end
+
+-- Kept for older call sites / loc helpers.
+function BM.missing_attachments_total_price(missing)
+	return BM.missing_attachments_total_cash(missing)
 end
 
 function BM.find_part_inventory_global_value(part_id)
@@ -532,7 +621,53 @@ function BM.find_part_inventory_global_value(part_id)
 	return preferred
 end
 
-function BM.install_weapon_part(category, slot, part_id, buy_if_missing)
+function BM.unlock_part_with_coins(part_id)
+	local blm = managers.blackmarket
+	if not blm or not part_id then
+		return false, "no_managers"
+	end
+
+	if BM.is_part_owned(part_id) then
+		return true, "already_owned"
+	end
+
+	local can_unlock, reason = BM.can_unlock_part_with_coins(part_id)
+	if not can_unlock then
+		return false, reason or "not_purchasable"
+	end
+
+	local cost = BM.part_coin_cost(part_id)
+	if BM.coins_total() < cost then
+		return false, "cant_afford_cc"
+	end
+
+	local global_value = BM.part_global_value(part_id)
+	blm:add_to_inventory(global_value, "weapon_mods", part_id, true)
+
+	if managers.custom_safehouse and managers.custom_safehouse.deduct_coins then
+		local origin = "lqs_purchase_weapon_mod_" .. tostring(part_id)
+		if TelemetryConst and TelemetryConst.economy_origin and TelemetryConst.economy_origin.purchase_weapon_mod then
+			origin = TelemetryConst.economy_origin.purchase_weapon_mod .. tostring(part_id)
+		end
+		managers.custom_safehouse:deduct_coins(cost, origin)
+	end
+
+	return true, "unlocked"
+end
+
+-- options: unlock_missing (CC), install_missing (cash attach for previously-missing parts)
+function BM.install_weapon_part(category, slot, part_id, options)
+	options = options or {}
+	if options == true then
+		-- legacy: buy_missing meant cash-only invent+install
+		options = {
+			unlock_missing = false,
+			install_missing = true
+		}
+	end
+
+	local unlock_missing = options.unlock_missing == true
+	local install_missing = options.install_missing == true
 	local blm = managers.blackmarket
 	local crafted = blm and blm:get_crafted_category_slot(category, slot)
 	if not crafted then
@@ -548,19 +683,33 @@ function BM.install_weapon_part(category, slot, part_id, buy_if_missing)
 	end
 
 	local owned = BM.is_part_owned(part_id)
-	local global_value = owned and BM.find_part_inventory_global_value(part_id) or BM.part_global_value(part_id)
+	if not owned and unlock_missing then
+		local ok, unlock_reason = BM.unlock_part_with_coins(part_id)
+		if not ok then
+			return false, unlock_reason or "not_owned"
+		end
+		owned = BM.is_part_owned(part_id)
+	end
 
 	if not owned then
-		if not buy_if_missing then
-			return false, "not_owned"
-		end
+		return false, "not_owned"
+	end
 
+	local global_value = BM.find_part_inventory_global_value(part_id)
+
+	-- Already-owned parts (not from the CC unlock path this import): install free of cash charge.
+	-- Missing parts the user confirmed to attach: charge cash like vanilla wm_buy.
+	local was_missing = options.missing_part_ids and options.missing_part_ids[part_id] == true
+	if was_missing and not install_missing then
+		return true, "unlocked_only"
+	end
+
+	if was_missing and install_missing then
 		local price = BM.part_modify_price(crafted.weapon_id, part_id, global_value)
 		if BM.cash_total() < price then
-			return false, "cant_afford"
+			return false, "cant_afford_cash"
 		end
 
-		blm:add_to_inventory(global_value, "weapon_mods", part_id, true)
 		blm:buy_and_modify_weapon(category, slot, global_value, part_id, false, false)
 		return true, "bought"
 	end
@@ -569,8 +718,9 @@ function BM.install_weapon_part(category, slot, part_id, buy_if_missing)
 	return true, "installed"
 end
 
-function BM.apply_weapon_blueprint(category, slot, wanted, buy_missing, summary, weapon_key)
+function BM.apply_weapon_blueprint(category, slot, wanted, options, summary, weapon_key)
 	summary = summary or summary_new()
+	summary.unlocked_attachments = summary.unlocked_attachments or {}
 	summary.bought_attachments = summary.bought_attachments or {}
 	summary.installed_attachments = summary.installed_attachments or {}
 
@@ -578,11 +728,25 @@ function BM.apply_weapon_blueprint(category, slot, wanted, buy_missing, summary,
 		return summary
 	end
 
+	if options == true or options == false or options == nil then
+		options = {
+			unlock_missing = false,
+			install_missing = options == true,
+			missing_part_ids = {}
+		}
+	end
+
 	for _, part_id in ipairs(wanted.blueprint) do
 		if not BM.is_default_part(wanted.factory_id, part_id) then
-			local ok, reason = BM.install_weapon_part(category, slot, part_id, buy_missing)
+			local ok, reason = BM.install_weapon_part(category, slot, part_id, options)
 			if ok then
-				if reason == "bought" then
+				if reason == "unlocked_only" then
+					summary.unlocked_attachments[#summary.unlocked_attachments + 1] = {
+						weapon_key = weapon_key,
+						part_id = part_id,
+						name = BM.part_display_name(part_id)
+					}
+				elseif reason == "bought" then
 					summary.bought_attachments[#summary.bought_attachments + 1] = {
 						weapon_key = weapon_key,
 						part_id = part_id,
@@ -595,20 +759,11 @@ function BM.apply_weapon_blueprint(category, slot, wanted, buy_missing, summary,
 						name = BM.part_display_name(part_id)
 					}
 				end
-			elseif reason == "not_owned" or reason == "cant_afford" then
+			elseif reason == "not_owned" or reason == "cant_afford_cc" or reason == "cant_afford_cash" or reason == "unlockable_only" or reason == "event_locked" or reason == "dlc_locked" then
 				local weapon_id = managers.weapon_factory:get_weapon_id_by_factory_id(wanted.factory_id)
-				local global_value = BM.part_global_value(part_id)
-				summary.missing_attachments[#summary.missing_attachments + 1] = {
-					part_id = part_id,
-					weapon_key = weapon_key,
-					factory_id = wanted.factory_id,
-					weapon_id = weapon_id,
-					global_value = global_value,
-					price = BM.part_modify_price(weapon_id, part_id, global_value),
-					name = BM.part_display_name(part_id),
-					currency = "cash",
-					reason = reason
-				}
+				local entry = BM.make_missing_attachment_entry(weapon_key, wanted.factory_id, weapon_id, part_id)
+				entry.reason = reason
+				summary.missing_attachments[#summary.missing_attachments + 1] = entry
 				mark_skipped(summary, weapon_key .. "_attachment", reason)
 			else
 				mark_skipped(summary, weapon_key .. "_attachment", reason or "failed")
@@ -699,10 +854,15 @@ function BM.apply_equipment_payload(payload, options)
 		end
 
 		mark_applied(summary, key)
-		BM.apply_weapon_blueprint(category, slot, wanted, options.buy_missing == true, summary, key)
+		BM.apply_weapon_blueprint(category, slot, wanted, {
+			unlock_missing = options.unlock_missing == true,
+			install_missing = options.install_missing == true or options.buy_missing == true,
+			missing_part_ids = options.missing_part_ids or {}
+		}, summary, key)
 	end
 
 	summary.missing_attachments = summary.missing_attachments or {}
+	summary.unlocked_attachments = summary.unlocked_attachments or {}
 	summary.bought_attachments = summary.bought_attachments or {}
 	summary.installed_attachments = summary.installed_attachments or {}
 	try_weapon("primary", "primaries")
