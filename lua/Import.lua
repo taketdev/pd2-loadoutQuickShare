@@ -52,6 +52,7 @@ end
 
 function Import.apply_to_profile(index, payload, skillset_index, flags)
 	flags = flags or {}
+	local title = managers.localization:text("lqs_import_title")
 	local unlock_part_ids = flags.unlock_part_ids or {}
 	local install_part_ids = flags.install_part_ids or {}
 	local weapon_plans = flags.weapon_plans or {}
@@ -64,12 +65,7 @@ function Import.apply_to_profile(index, payload, skillset_index, flags)
 		weapon_plans = weapon_plans
 	})
 	if not summary then
-		LQS.Dialogs.show_message(
-			managers.localization:text("lqs_import_title"),
-			managers.localization:text("lqs_import_failed", {
-				error = tostring(err)
-			})
-		)
+		LQS.Errors.show(title, err or "unexpected")
 		return false
 	end
 
@@ -84,7 +80,7 @@ function Import.apply_to_profile(index, payload, skillset_index, flags)
 			.. tostring(count_keys(install_part_ids))
 	)
 	LQS.Dialogs.show_message(
-		managers.localization:text("lqs_import_title"),
+		title,
 		managers.localization:text("lqs_import_success_header", {
 			name = LQS.Dialogs.profile_label(index)
 		}) .. "\n\n" .. LQS.Dialogs.format_import_summary(summary)
@@ -431,44 +427,41 @@ function Import.confirm_and_apply(index, payload, skillset_index)
 end
 
 function Import.start()
-	if not managers.multi_profile then
-		LQS.Dialogs.show_message(
-			managers.localization:text("lqs_import_title"),
-			managers.localization:text("lqs_error_no_multi_profile")
-		)
-		return
-	end
+	local title = managers.localization:text("lqs_import_title")
 
-	if not managers.blackmarket then
-		LQS.Dialogs.show_message(
-			managers.localization:text("lqs_import_title"),
-			managers.localization:text("lqs_error_not_ready")
-		)
-		return
-	end
+	LQS.Errors.guard(title, function()
+		if not managers.multi_profile then
+			LQS.Errors.show(title, "no_multi_profile")
+			return
+		end
 
-	local payload, err_or_code = Import.decode_clipboard()
-	if not payload then
-		LQS.Dialogs.show_message(
-			managers.localization:text("lqs_import_title"),
-			managers.localization:text("lqs_import_bad_clipboard", {
+		if not managers.blackmarket then
+			LQS.Errors.show(title, "not_ready")
+			return
+		end
+
+		local payload, err_or_code = Import.decode_clipboard()
+		if not payload then
+			LQS.Errors.show(title, err_or_code or "bad_code", {
 				error = tostring(err_or_code)
 			})
-		)
-		return
-	end
-
-	LQS.Dialogs.show_profile_picker(
-		managers.localization:text("lqs_import_title"),
-		managers.localization:text("lqs_import_pick_profile"),
-		function(index)
-			LQS.Dialogs.show_skillset_picker(
-				managers.localization:text("lqs_import_title"),
-				managers.localization:text("lqs_import_pick_skillset"),
-				function(skillset_index)
-					Import.confirm_and_apply(index, payload, skillset_index)
-				end
-			)
+			return
 		end
-	)
+
+		LQS.Dialogs.show_profile_picker(
+			title,
+			managers.localization:text("lqs_import_pick_profile"),
+			function(index)
+				LQS.Dialogs.show_skillset_picker(
+					title,
+					managers.localization:text("lqs_import_pick_skillset"),
+					function(skillset_index)
+						LQS.Errors.guard(title, function()
+							Import.confirm_and_apply(index, payload, skillset_index)
+						end)
+					end
+				)
+			end
+		)
+	end)
 end

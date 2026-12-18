@@ -718,14 +718,21 @@ function BM.unlock_part_with_coins(part_id)
 	end
 
 	local global_value = BM.part_global_value(part_id)
-	blm:add_to_inventory(global_value, "weapon_mods", part_id, true)
+	local ok, err = pcall(function()
+		blm:add_to_inventory(global_value, "weapon_mods", part_id, true)
 
-	if managers.custom_safehouse and managers.custom_safehouse.deduct_coins then
-		local origin = "lqs_purchase_weapon_mod_" .. tostring(part_id)
-		if TelemetryConst and TelemetryConst.economy_origin and TelemetryConst.economy_origin.purchase_weapon_mod then
-			origin = TelemetryConst.economy_origin.purchase_weapon_mod .. tostring(part_id)
+		if managers.custom_safehouse and managers.custom_safehouse.deduct_coins then
+			local origin = "lqs_purchase_weapon_mod_" .. tostring(part_id)
+			if TelemetryConst and TelemetryConst.economy_origin and TelemetryConst.economy_origin.purchase_weapon_mod then
+				origin = TelemetryConst.economy_origin.purchase_weapon_mod .. tostring(part_id)
+			end
+			managers.custom_safehouse:deduct_coins(cost, origin)
 		end
-		managers.custom_safehouse:deduct_coins(cost, origin)
+	end)
+
+	if not ok then
+		LQS:log("unlock_part_with_coins failed: " .. tostring(err))
+		return false, "buy_failed"
 	end
 
 	return true, "unlocked"
@@ -798,11 +805,25 @@ function BM.install_weapon_part(category, slot, part_id, options)
 			return false, "cant_afford_cash"
 		end
 
-		blm:buy_and_modify_weapon(category, slot, global_value, part_id, false, false)
+		local ok, err = pcall(function()
+			blm:buy_and_modify_weapon(category, slot, global_value, part_id, false, false)
+		end)
+		if not ok then
+			LQS:log("install_weapon_part buy failed: " .. tostring(err))
+			return false, "buy_failed"
+		end
+
 		return true, "bought"
 	end
 
-	blm:buy_and_modify_weapon(category, slot, global_value, part_id, true, false)
+	local ok, err = pcall(function()
+		blm:buy_and_modify_weapon(category, slot, global_value, part_id, true, false)
+	end)
+	if not ok then
+		LQS:log("install_weapon_part install failed: " .. tostring(err))
+		return false, "equip_failed"
+	end
+
 	return true, "installed"
 end
 
@@ -1150,10 +1171,6 @@ function BM.execute_weapon_buy_plan(category, wanted, plan)
 		return nil, reason or "locked"
 	end
 
-	if plan.replace_slot then
-		blm:on_sell_weapon(category, plan.replace_slot)
-	end
-
 	local need_unlock = plan.unlock_slot == true or not blm:is_weapon_slot_unlocked(category, plan.slot)
 	local slot_price = need_unlock and BM.weapon_slot_unlock_price() or 0
 	local weapon_price = BM.weapon_buy_price(weapon_id)
@@ -1163,11 +1180,23 @@ function BM.execute_weapon_buy_plan(category, wanted, plan)
 		return nil, "cant_afford_cash"
 	end
 
-	if need_unlock then
-		blm:buy_unlock_weapon_slot(category, plan.slot)
+	local ok, err = pcall(function()
+		if plan.replace_slot then
+			blm:on_sell_weapon(category, plan.replace_slot)
+		end
+
+		if need_unlock then
+			blm:buy_unlock_weapon_slot(category, plan.slot)
+		end
+
+		blm:on_buy_weapon_platform(category, weapon_id, plan.slot, false)
+	end)
+
+	if not ok then
+		LQS:log("execute_weapon_buy_plan failed: " .. tostring(err))
+		return nil, "buy_failed"
 	end
 
-	blm:on_buy_weapon_platform(category, weapon_id, plan.slot, false)
 	return plan.slot, "bought"
 end
 
@@ -1388,15 +1417,43 @@ function BM.apply_payload_to_profile(index, payload, options)
 		return nil, "no_managers"
 	end
 
+	if type(payload) ~= "table" then
+		return nil, "bad_payload"
+	end
+
 	options = options or {}
 	local mpm = managers.multi_profile
-	mpm:save_current()
-
 	local previous = mpm:current_profile_index()
-	local switched = previous ~= index
+	local switched = false
 
+	local function restore_profile()
+		if switched and previous then
+			local ok_restore = pcall(function()
+				mpm:set_current_profile(previous)
+			end)
+			if not ok_restore then
+				LQS:log("Failed to restore previous profile " .. tostring(previous))
+			end
+		end
+	end
+
+	local ok_save, save_err = pcall(function()
+		mpm:save_current()
+	end)
+	if not ok_save then
+		LQS:log("save_current before import failed: " .. tostring(save_err))
+		return nil, "unexpected"
+	end
+
+	switched = previous ~= index
 	if switched then
-		mpm:set_current_profile(index)
+		local ok_switch, switch_err = pcall(function()
+			mpm:set_current_profile(index)
+		end)
+		if not ok_switch then
+			LQS:log("set_current_profile failed: " .. tostring(switch_err))
+			return nil, "unexpected"
+		end
 	end
 
 	local ok, summary_or_err = pcall(function()
@@ -1404,32 +1461,41 @@ function BM.apply_payload_to_profile(index, payload, options)
 	end)
 
 	if not ok then
-		if switched then
-			mpm:set_current_profile(previous)
-		end
-		return nil, tostring(summary_or_err)
+		LQS:log("apply_equipment_payload failed: " .. tostring(summary_or_err))
+		restore_profile()
+		return nil, "unexpected"
+	end
+
+	if type(summary_or_err) ~= "table" then
+		restore_profile()
+		return nil, tostring(summary_or_err or "bad_payload")
 	end
 
 	-- save_current() writes selected_skill_switch into profile.skillset.
 	-- Force the chosen skill page active, then link it to this equipment set.
-	local skillset_index = tonumber(options.skillset_index)
-	if skillset_index and skillset_index > 0 and managers.skilltree then
-		local skt = managers.skilltree
-		if skt:get_selected_skill_switch() ~= skillset_index then
-			skt:switch_skills(skillset_index)
+	local ok_finish, finish_err = pcall(function()
+		local skillset_index = tonumber(options.skillset_index)
+		if skillset_index and skillset_index > 0 and managers.skilltree then
+			local skt = managers.skilltree
+			if skt:get_selected_skill_switch() ~= skillset_index then
+				skt:switch_skills(skillset_index)
+			end
+			mpm:save_current()
+			local profile = mpm:current_profile()
+			if profile then
+				profile.skillset = skillset_index
+			end
+		else
+			mpm:save_current()
 		end
-		mpm:save_current()
-		local profile = mpm:current_profile()
-		if profile then
-			profile.skillset = skillset_index
-		end
-	else
-		mpm:save_current()
+	end)
+
+	if not ok_finish then
+		LQS:log("post-apply save/skillset link failed: " .. tostring(finish_err))
+		restore_profile()
+		return nil, "unexpected"
 	end
 
-	if switched then
-		mpm:set_current_profile(previous)
-	end
-
+	restore_profile()
 	return summary_or_err
 end

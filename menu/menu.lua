@@ -7,6 +7,7 @@ LQS.path = ModPath
 dofile(LQS.path .. "lua/Codec.lua")
 dofile(LQS.path .. "lua/Blackmarket.lua")
 dofile(LQS.path .. "lua/Dialogs.lua")
+dofile(LQS.path .. "lua/Errors.lua")
 dofile(LQS.path .. "lua/Export.lua")
 dofile(LQS.path .. "lua/Import.lua")
 

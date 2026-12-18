@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.1] - Unreleased
+
+### Added
+- Central error messages for clipboard / codec / manager failures
+- `pcall` guards around weapon buy, attachment unlock/install, and import/export entry points
+- Safer profile restore if import apply or post-save fails
+
+### Changed
+- Import/export failures show localized text instead of raw error codes where possible
+
 ## [0.8.0] - Unreleased
 
 ### Added
