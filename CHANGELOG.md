@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.5] - Unreleased
+
+### Changed
+- Share codes now use LQS1 format `4` and are substantially shorter
+- Vanilla IDs are stored as catalog indices instead of full text
+- Default weapon parts, skill point summaries and default outfit values are omitted and restored on import
+- Leftover custom IDs still travel as text; `wpn_fps_` is stripped and restored
+
+### Notes
+- Older LQS1 codes (`2` and `3`) still import
+- The exported loadout content is unchanged
+
 ## [0.9.4] - Unreleased
 
 ### Changed

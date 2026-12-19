@@ -1,6 +1,6 @@
 # API notes (runtime discoveries)
 
-See also `docs/codec.md` for the LQS1 binary layout.
+See also `docs/codec.md` for the LQS1 binary layout. Format v4 uses the frozen catalog in `lua/Catalog.lua`.
 
 Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game or via hooks before relying on them.
 
