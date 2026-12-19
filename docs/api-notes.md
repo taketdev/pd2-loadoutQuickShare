@@ -75,3 +75,11 @@ Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game 
 - Temporarily switches to the target multi-profile, applies equipment, `save_current()`, then restores the previous profile
 - Does not delete crafted weapons; missing platforms are skipped
 
+### Convenience / relax requirements (v0.9.3)
+- Setting `LQS.settings.relax_requirements` (default false)
+- Cash/CC/level skipped; DLC + achievements + skill-unlocks still checked
+- Skill-unlock items: unlocking skill must be in `payload.skill_unlocks` (`tweak_data.skilltree.skills[*].upgrades`)
+- Free grants: `on_buy_weapon_platform(..., true)`, `_unlock_weapon_slot`, `add_to_inventory` without `deduct_coins`, `buy_and_modify_weapon(..., true, false)`
+- Skills force: grant missing points via `_set_points`, then vanilla `unlock` + `spend_points`
+- Perk fill: `spend_specialization_points`; missing perk points written to `_global.specializations.points`
+

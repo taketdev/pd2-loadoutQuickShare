@@ -30,6 +30,11 @@ Hooks:Add("MenuManagerInitialize", "LQS_MenuInit", function(menu_manager)
 		LQS:Save()
 	end
 
+	MenuCallbackHandler.LQS_ToggleRelax = function(this, item)
+		LQS.settings.relax_requirements = item:value() == "on"
+		LQS:Save()
+	end
+
 	MenuCallbackHandler.LQS_KeybindExport = function()
 		LQS.Export.start()
 	end
@@ -51,6 +56,9 @@ Hooks:Add("MenuManagerInitialize", "LQS_MenuInit", function(menu_manager)
 	end
 
 	LQS:Load()
+	if LQS.settings.relax_requirements == nil then
+		LQS.settings.relax_requirements = false
+	end
 	MenuHelper:LoadFromJsonFile(LQS.path .. "menu/options.json", LQS, LQS.settings)
 	LQS:log("v" .. LQS.version .. " loaded")
 end)

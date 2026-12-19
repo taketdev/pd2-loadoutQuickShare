@@ -62,7 +62,9 @@ function Import.apply_to_profile(index, payload, skillset_index, flags)
 		unlock_part_ids = unlock_part_ids,
 		install_part_ids = install_part_ids,
 		missing_part_ids = flags.missing_part_ids or {},
-		weapon_plans = weapon_plans
+		weapon_plans = weapon_plans,
+		skill_mode = flags.skill_mode,
+		perk_mode = flags.perk_mode
 	})
 	if not summary then
 		LQS.Errors.show(title, err or "unexpected")
@@ -100,9 +102,10 @@ local function ask_partial_or_nothing(title, prompt, on_partial, on_nothing)
 	)
 end
 
-function Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_part_ids, weapon_plans)
+function Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_part_ids, weapon_plans, modes)
 	unlock_part_ids = unlock_part_ids or {}
 	weapon_plans = weapon_plans or {}
+	modes = modes or {}
 	local part_ids = missing_part_id_set(missing)
 	local installable = {}
 
@@ -119,7 +122,9 @@ function Import.ask_install_then_apply(index, payload, skillset_index, missing, 
 			unlock_part_ids = unlock_part_ids,
 			install_part_ids = install_part_ids or {},
 			missing_part_ids = part_ids,
-			weapon_plans = weapon_plans
+			weapon_plans = weapon_plans,
+			skill_mode = modes.skill_mode,
+			perk_mode = modes.perk_mode
 		})
 	end
 
@@ -169,11 +174,12 @@ function Import.ask_install_then_apply(index, payload, skillset_index, missing, 
 	)
 end
 
-function Import.ask_unlock_then_install(index, payload, skillset_index, missing, weapon_plans)
+function Import.ask_unlock_then_install(index, payload, skillset_index, missing, weapon_plans, modes)
+	modes = modes or {}
 	local unlockable = LQS.Blackmarket.filter_unlockable_attachments(missing)
 
 	local function continue_with(unlock_part_ids)
-		Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_part_ids or {}, weapon_plans)
+		Import.ask_install_then_apply(index, payload, skillset_index, missing, unlock_part_ids or {}, weapon_plans, modes)
 	end
 
 	if #unlockable == 0 then
@@ -223,6 +229,16 @@ function Import.ask_unlock_then_install(index, payload, skillset_index, missing,
 end
 
 local function offer_buy_weapon(entry, plan_slot, unlock_slot, replace_slot, on_done)
+	if LQS.relax_requirements() then
+		on_done({
+			action = "buy",
+			slot = plan_slot,
+			unlock_slot = unlock_slot == true,
+			replace_slot = replace_slot
+		})
+		return
+	end
+
 	local slot_price = unlock_slot and LQS.Blackmarket.weapon_slot_unlock_price() or 0
 	local total = (tonumber(entry.price) or 0) + slot_price
 	local cash = LQS.Blackmarket.cash_total()
@@ -384,11 +400,172 @@ function Import.resolve_weapon_buys(missing_weapons, on_done)
 	step(1)
 end
 
+local function continue_after_weapons(index, payload, skillset_index, missing, weapon_plans, modes)
+	modes = modes or {}
+	if LQS.relax_requirements() then
+		local unlockable = LQS.Blackmarket.filter_unlockable_attachments(missing)
+		local unlock_ids = LQS.Blackmarket.part_id_set_from_entries(unlockable)
+		local installable = {}
+		for _, entry in ipairs(missing or {}) do
+			if unlock_ids[entry.part_id] or LQS.Blackmarket.is_part_owned(entry.part_id) then
+				installable[#installable + 1] = entry
+			end
+		end
+		Import.apply_to_profile(index, payload, skillset_index, {
+			unlock_part_ids = unlock_ids,
+			install_part_ids = LQS.Blackmarket.part_id_set_from_entries(installable),
+			missing_part_ids = missing_part_id_set(missing),
+			weapon_plans = weapon_plans,
+			skill_mode = modes.skill_mode,
+			perk_mode = modes.perk_mode
+		})
+		return
+	end
+
+	if #missing > 0 then
+		Import.ask_unlock_then_install(index, payload, skillset_index, missing, weapon_plans, modes)
+	else
+		Import.apply_to_profile(index, payload, skillset_index, {
+			unlock_part_ids = {},
+			install_part_ids = {},
+			missing_part_ids = {},
+			weapon_plans = weapon_plans,
+			skill_mode = modes.skill_mode,
+			perk_mode = modes.perk_mode
+		})
+	end
+end
+
+local function ask_perk_then_continue(index, payload, skillset_index, missing_weapons, missing, modes)
+	modes = modes or {}
+
+	local function after_modes()
+		Import.resolve_weapon_buys(missing_weapons, function(weapon_plans, aborted)
+			if aborted then
+				LQS.Dialogs.show_message(
+					managers.localization:text("lqs_import_title"),
+					managers.localization:text("lqs_import_aborted")
+				)
+				return
+			end
+
+			continue_after_weapons(index, payload, skillset_index, missing, weapon_plans, modes)
+		end)
+	end
+
+	if not LQS.relax_requirements() then
+		modes.skill_mode = modes.skill_mode or "points"
+		modes.perk_mode = modes.perk_mode or "keep"
+		after_modes()
+		return
+	end
+
+	local deck = payload.specialization and tonumber(payload.specialization.deck) or 0
+	local wanted_tier = payload.specialization and tonumber(payload.specialization.tier) or 0
+	if deck < 1 then
+		modes.perk_mode = "keep"
+		after_modes()
+		return
+	end
+
+	local local_tier = LQS.Blackmarket.read_perk_tier(deck)
+	local need = LQS.Blackmarket.perk_points_needed(deck, wanted_tier)
+	local have = managers.skilltree and math.floor(managers.skilltree:specialization_points() or 0) or 0
+
+	LQS.Dialogs.show_buttons(
+		managers.localization:text("lqs_import_perk_title"),
+		managers.localization:text("lqs_import_perk_prompt", {
+			wanted = tostring(wanted_tier),
+			local_tier = tostring(local_tier),
+			need = tostring(need),
+			have = tostring(have)
+		}),
+		{
+			{
+				text = managers.localization:text("lqs_import_perk_keep"),
+				callback = function()
+					modes.perk_mode = "keep"
+					after_modes()
+				end
+			},
+			{
+				text = managers.localization:text("lqs_import_perk_fill"),
+				callback = function()
+					modes.perk_mode = "fill"
+					after_modes()
+				end
+			},
+			{
+				text = managers.localization:text("lqs_cancel"),
+				cancel = true,
+				callback = function()
+					LQS.Dialogs.show_message(
+						managers.localization:text("lqs_import_title"),
+						managers.localization:text("lqs_import_aborted")
+					)
+				end
+			}
+		}
+	)
+end
+
+local function ask_skills_then_continue(index, payload, skillset_index, missing_weapons, missing)
+	local modes = {}
+
+	if not LQS.relax_requirements() then
+		ask_perk_then_continue(index, payload, skillset_index, missing_weapons, missing, modes)
+		return
+	end
+
+	local need = LQS.Blackmarket.skill_points_needed(payload)
+	local have = LQS.Blackmarket.skill_points_for_switch(skillset_index)
+	if need <= 0 then
+		modes.skill_mode = "points"
+		ask_perk_then_continue(index, payload, skillset_index, missing_weapons, missing, modes)
+		return
+	end
+
+	LQS.Dialogs.show_buttons(
+		managers.localization:text("lqs_import_skills_title"),
+		managers.localization:text("lqs_import_skills_prompt", {
+			need = tostring(need),
+			have = tostring(have)
+		}),
+		{
+			{
+				text = managers.localization:text("lqs_import_skills_points"),
+				callback = function()
+					modes.skill_mode = "points"
+					ask_perk_then_continue(index, payload, skillset_index, missing_weapons, missing, modes)
+				end
+			},
+			{
+				text = managers.localization:text("lqs_import_skills_force"),
+				callback = function()
+					modes.skill_mode = "force"
+					ask_perk_then_continue(index, payload, skillset_index, missing_weapons, missing, modes)
+				end
+			},
+			{
+				text = managers.localization:text("lqs_cancel"),
+				cancel = true,
+				callback = function()
+					LQS.Dialogs.show_message(
+						managers.localization:text("lqs_import_title"),
+						managers.localization:text("lqs_import_aborted")
+					)
+				end
+			}
+		}
+	)
+end
+
 function Import.confirm_and_apply(index, payload, skillset_index)
 	local missing_weapons = LQS.Blackmarket.collect_missing_weapons(payload)
 	local missing = LQS.Blackmarket.collect_missing_attachments(payload)
 	local customs = LQS.Blackmarket.scan_payload_customs(payload)
-	local confirm_text = managers.localization:text("lqs_import_overwrite_confirm", {
+	local confirm_key = LQS.relax_requirements() and "lqs_import_overwrite_confirm_relax" or "lqs_import_overwrite_confirm"
+	local confirm_text = managers.localization:text(confirm_key, {
 		name = LQS.Dialogs.profile_label(index),
 		skillset = LQS.Dialogs.skillset_label(skillset_index)
 	})
@@ -401,30 +578,15 @@ function Import.confirm_and_apply(index, payload, skillset_index)
 		.. "\n\n"
 		.. LQS.Dialogs.format_missing_attachments_preview(missing)
 
+	if LQS.relax_requirements() then
+		confirm_text = confirm_text .. "\n\n" .. managers.localization:text("lqs_import_relax_preview_note")
+	end
+
 	LQS.Dialogs.confirm(
 		managers.localization:text("lqs_import_title"),
 		confirm_text,
 		function()
-			Import.resolve_weapon_buys(missing_weapons, function(weapon_plans, aborted)
-				if aborted then
-					LQS.Dialogs.show_message(
-						managers.localization:text("lqs_import_title"),
-						managers.localization:text("lqs_import_aborted")
-					)
-					return
-				end
-
-				if #missing > 0 then
-					Import.ask_unlock_then_install(index, payload, skillset_index, missing, weapon_plans)
-				else
-					Import.apply_to_profile(index, payload, skillset_index, {
-						unlock_part_ids = {},
-						install_part_ids = {},
-						missing_part_ids = {},
-						weapon_plans = weapon_plans
-					})
-				end
-			end)
+			ask_skills_then_continue(index, payload, skillset_index, missing_weapons, missing)
 		end
 	)
 end

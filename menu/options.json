@@ -24,6 +24,19 @@
 			"size": 16
 		},
 		{
+			"type": "toggle",
+			"id": "lqs_toggle_relax",
+			"title": "lqs_toggle_relax_title",
+			"description": "lqs_toggle_relax_desc",
+			"callback": "LQS_ToggleRelax",
+			"value": "relax_requirements",
+			"default_value": false
+		},
+		{
+			"type": "divider",
+			"size": 16
+		},
+		{
 			"type": "button",
 			"id": "lqs_button_codec_test",
 			"title": "lqs_button_codec_test_title",

@@ -128,32 +128,147 @@ local function is_unlocked_table(group, id)
 	return data and data.unlocked
 end
 
-local function diagnose_bm_item_lock(group, id, tweak_category)
-	if is_unlocked_table(group, id) then
+local skill_upgrade_map = nil
+
+local function payload_skill_level(payload, skill_id)
+	if type(payload) ~= "table" or type(payload.skill_unlocks) ~= "table" or not skill_id then
+		return 0
+	end
+
+	for _, entry in ipairs(payload.skill_unlocks) do
+		if entry and entry.id == skill_id then
+			return tonumber(entry.level) or 0
+		end
+	end
+
+	return 0
+end
+
+local function build_skill_upgrade_map()
+	local map = {}
+	local skills = tweak_data and tweak_data.skilltree and tweak_data.skilltree.skills
+	if type(skills) ~= "table" then
+		return map
+	end
+
+	for skill_id, skill in pairs(skills) do
+		if type(skill) == "table" then
+			for step = 1, 2 do
+				local data = skill[step]
+				if data and type(data.upgrades) == "table" then
+					for _, upgrade_id in ipairs(data.upgrades) do
+						if not map[upgrade_id] then
+							map[upgrade_id] = {
+								skill_id = skill_id,
+								step = step
+							}
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return map
+end
+
+function BM.find_unlock_skill(upgrade_id)
+	if not upgrade_id then
+		return nil, nil
+	end
+
+	if not skill_upgrade_map then
+		skill_upgrade_map = build_skill_upgrade_map()
+	end
+
+	local info = skill_upgrade_map[upgrade_id]
+	if not info then
+		return nil, nil
+	end
+
+	return info.skill_id, info.step
+end
+
+function BM.payload_unlocks_skill_item(payload, upgrade_id)
+	local skill_id, step = BM.find_unlock_skill(upgrade_id)
+	if not skill_id then
+		return false
+	end
+
+	return payload_skill_level(payload, skill_id) >= (tonumber(step) or 1)
+end
+
+local function diagnose_skill_lock(upgrade_id, payload, alt_id)
+	-- Skill-unlock items stay gated by the imported loadout, even when requirements are relaxed.
+	if BM.payload_unlocks_skill_item(payload, upgrade_id) then
+		return true, nil, nil
+	end
+	if alt_id and alt_id ~= upgrade_id and BM.payload_unlocks_skill_item(payload, alt_id) then
 		return true, nil, nil
 	end
 
+	return false, "skill_locked", nil
+end
+
+function BM.grant_bm_unlock(group, id)
+	local data = Global.blackmarket_manager and Global.blackmarket_manager[group] and Global.blackmarket_manager[group][id]
+	if not data then
+		return false
+	end
+
+	data.unlocked = true
+	if group == "melee_weapons" then
+		data.owned = true
+	end
+	if group == "grenades" then
+		data.amount = math.max(tonumber(data.amount) or 0, 3)
+	end
+
+	return true
+end
+
+local function diagnose_bm_item_lock(group, id, tweak_category, payload)
+	local data = Global.blackmarket_manager and Global.blackmarket_manager[group] and Global.blackmarket_manager[group][id]
 	local td = tweak_data and tweak_data.blackmarket and tweak_data.blackmarket[tweak_category or group] and tweak_data.blackmarket[tweak_category or group][id]
 	local dlc = td and (td.dlc or td.global_value)
-	if dlc and not BM.is_dlc_content_unlocked(dlc) then
+	if dlc and dlc ~= "normal" and dlc ~= "infamous" and not BM.is_dlc_content_unlocked(dlc) then
 		return false, "dlc_locked", {
 			dlc = dlc,
 			dlc_name = BM.dlc_display_name(dlc)
 		}
 	end
 
-	local data = Global.blackmarket_manager and Global.blackmarket_manager[group] and Global.blackmarket_manager[group][id]
 	if data and data.skill_based then
-		return false, "skill_locked", nil
+		local ok, reason, detail = diagnose_skill_lock(id, payload)
+		if not ok then
+			return ok, reason, detail
+		end
+	elseif is_unlocked_table(group, id) then
+		return true, nil, nil
 	end
 
 	local required_level = data and tonumber(data.level) or 0
 	local player_level = managers.experience and managers.experience:current_level() or 0
 	if required_level > 0 and player_level < required_level then
+		if LQS.relax_requirements() then
+			return true, "level_relaxed", {
+				required_level = required_level,
+				player_level = player_level
+			}
+		end
+
 		return false, "level_locked", {
 			required_level = required_level,
 			player_level = player_level
 		}
+	end
+
+	if is_unlocked_table(group, id) or (data and data.skill_based and BM.payload_unlocks_skill_item(payload, id)) then
+		return true, nil, nil
+	end
+
+	if LQS.relax_requirements() then
+		return true, "level_relaxed", nil
 	end
 
 	return false, "locked", nil
@@ -240,8 +355,128 @@ function BM.read_skill_unlocks(skillset)
 	return unlocks
 end
 
-function BM.apply_skills_payload(payload, summary, skillset_index)
+local function skilltree_set_digest(container, key, value)
+	if not container then
+		return
+	end
+
+	if managers.skilltree and managers.skilltree.digest_value then
+		container[key] = managers.skilltree:digest_value(value, true)
+	else
+		container[key] = Application:digest_value(value, true)
+	end
+end
+
+function BM.skill_points_for_switch(skillset_index)
+	local skt = managers.skilltree
+	if not skt then
+		return 0
+	end
+
+	local switch_data = skt._global and skt._global.skill_switches and skt._global.skill_switches[skillset_index]
+	local unspent = 0
+	local spent = 0
+
+	if skt.points then
+		unspent = tonumber(skt:points(switch_data)) or 0
+	end
+	if skt.total_points_spent then
+		spent = tonumber(skt:total_points_spent(switch_data)) or 0
+	end
+
+	return math.floor(unspent + spent)
+end
+
+function BM.skill_points_needed(payload)
+	local skt = managers.skilltree
+	if not skt or type(payload) ~= "table" or type(payload.skill_unlocks) ~= "table" then
+		return 0
+	end
+
+	local wanted = {}
+	for _, entry in ipairs(payload.skill_unlocks) do
+		if entry and entry.id and (tonumber(entry.level) or 0) > 0 then
+			wanted[entry.id] = math.min(tonumber(entry.level) or 0, 2)
+		end
+	end
+
+	local need = 0
+	for _, tree in ipairs(tweak_data.skilltree.trees) do
+		if tree.tiers then
+			for tier_idx, tier in ipairs(tree.tiers) do
+				for _, skill_id in ipairs(tier) do
+					local target = wanted[skill_id] or 0
+					for step = 1, target do
+						need = need + (tonumber(skt:skill_cost(tier_idx, step)) or 0)
+					end
+				end
+			end
+		end
+	end
+
+	return need
+end
+
+function BM.perk_points_needed(deck, wanted_tier)
+	deck = tonumber(deck) or 0
+	wanted_tier = tonumber(wanted_tier) or 0
+	local local_tier = BM.read_perk_tier(deck)
+	if deck < 1 or wanted_tier <= local_tier then
+		return 0
+	end
+
+	local spec = tweak_data and tweak_data.skilltree and tweak_data.skilltree.specializations and tweak_data.skilltree.specializations[deck]
+	if not spec then
+		return 0
+	end
+
+	local tree_data = managers.skilltree and managers.skilltree._global and managers.skilltree._global.specializations and managers.skilltree._global.specializations[deck]
+	local current_points = 0
+	if tree_data and tree_data.tiers and tree_data.tiers.next_tier_data then
+		current_points = tonumber(digest(tree_data.tiers.next_tier_data.current_points, 0)) or 0
+	end
+
+	local need = 0
+	for tier = local_tier + 1, wanted_tier do
+		local cost = spec[tier] and tonumber(spec[tier].cost) or 0
+		if tier == local_tier + 1 then
+			need = need + math.max(0, cost - current_points)
+		else
+			need = need + cost
+		end
+	end
+
+	return need
+end
+
+local function grant_skill_points(missing)
+	missing = math.max(0, math.floor(tonumber(missing) or 0))
+	local skt = managers.skilltree
+	if missing <= 0 or not skt or not skt._set_points then
+		return
+	end
+
+	skt:_set_points((tonumber(skt:points()) or 0) + missing)
+end
+
+local function grant_specialization_points(missing)
+	missing = math.max(0, math.floor(tonumber(missing) or 0))
+	local skt = managers.skilltree
+	if missing <= 0 or not skt or not skt._global or not skt._global.specializations then
+		return
+	end
+
+	local have = tonumber(skt:specialization_points()) or 0
+	skilltree_set_digest(skt._global.specializations, "points", have + missing)
+end
+
+function BM.apply_skills_payload(payload, summary, skillset_index, options)
 	summary = summary or summary_new()
+	options = options or {}
+	if type(skillset_index) == "table" then
+		options = skillset_index
+		skillset_index = options.skillset_index
+	end
 	local skt = managers.skilltree
 
 	if not skt then
@@ -284,6 +519,16 @@ function BM.apply_skills_payload(payload, summary, skillset_index)
 
 		local applied_steps = 0
 		local skipped_steps = 0
+		local force_skills = options.skill_mode == "force"
+
+		if force_skills then
+			local have = math.floor(tonumber(skt:points()) or 0)
+			local need = BM.skill_points_needed(payload)
+			if need > have then
+				grant_skill_points(need - have)
+				summary.notes[#summary.notes + 1] = "skills_forced"
+			end
+		end
 
 		for tree_id, tree in ipairs(tweak_data.skilltree.trees) do
 			if tree.tiers then
@@ -296,9 +541,15 @@ function BM.apply_skills_payload(payload, summary, skillset_index)
 								break
 							end
 
-							if not skt:has_enough_skill_points(skill_id) then
+							if not force_skills and not skt:has_enough_skill_points(skill_id) then
 								skipped_steps = skipped_steps + 1
 								break
+							end
+
+							if force_skills and not skt:has_enough_skill_points(skill_id) then
+								local step = skt:next_skill_step(skill_id)
+								local cost = skt:skill_cost(tier_idx, step) or 0
+								grant_skill_points(cost)
 							end
 
 							if not skt:unlock(skill_id) then
@@ -345,7 +596,23 @@ function BM.apply_skills_payload(payload, summary, skillset_index)
 				mark_applied(summary, "perk_deck")
 				local local_tier = BM.read_perk_tier(deck)
 				local wanted_tier = payload.specialization and tonumber(payload.specialization.tier) or 0
-				if wanted_tier > local_tier then
+				if options.perk_mode == "fill" and wanted_tier > local_tier then
+					local need = BM.perk_points_needed(deck, wanted_tier)
+					local have = math.floor(tonumber(skt:specialization_points()) or 0)
+					if need > have then
+						grant_specialization_points(need - have)
+						summary.notes[#summary.notes + 1] = "perk_points_granted"
+					end
+					if need > 0 and skt.spend_specialization_points then
+						skt:spend_specialization_points(need, deck)
+					end
+					local new_tier = BM.read_perk_tier(deck)
+					if new_tier >= wanted_tier then
+						mark_applied(summary, "perk_tier")
+					else
+						mark_skipped(summary, "perk_tier", "missing_points_or_tier")
+					end
+				elseif wanted_tier > local_tier then
 					summary.notes[#summary.notes + 1] = "perk_tier_kept_local"
 				end
 			else
@@ -641,7 +908,9 @@ function BM.can_unlock_part_with_coins(part_id)
 	end
 
 	if managers.custom_safehouse and managers.custom_safehouse.unlocked and not managers.custom_safehouse:unlocked() then
-		return false, "safehouse_locked"
+		if not LQS.relax_requirements() then
+			return false, "safehouse_locked"
+		end
 	end
 
 	local factory_part = tweak_data and tweak_data.weapon and tweak_data.weapon.factory and tweak_data.weapon.factory.parts and tweak_data.weapon.factory.parts[part_id]
@@ -853,8 +1122,9 @@ function BM.unlock_part_with_coins(part_id)
 		return false, reason or "not_purchasable"
 	end
 
+	local relax = LQS.relax_requirements()
 	local cost = BM.part_coin_cost(part_id)
-	if BM.coins_total() < cost then
+	if not relax and BM.coins_total() < cost then
 		return false, "cant_afford_cc"
 	end
 
@@ -862,7 +1132,7 @@ function BM.unlock_part_with_coins(part_id)
 	local ok, err = pcall(function()
 		blm:add_to_inventory(global_value, "weapon_mods", part_id, true)
 
-		if managers.custom_safehouse and managers.custom_safehouse.deduct_coins then
+		if not relax and managers.custom_safehouse and managers.custom_safehouse.deduct_coins then
 			local origin = "lqs_purchase_weapon_mod_" .. tostring(part_id)
 			if TelemetryConst and TelemetryConst.economy_origin and TelemetryConst.economy_origin.purchase_weapon_mod then
 				origin = TelemetryConst.economy_origin.purchase_weapon_mod .. tostring(part_id)
@@ -946,13 +1216,14 @@ function BM.install_weapon_part(category, slot, part_id, options)
 	end
 
 	if was_missing and allow_install_missing_part(options, part_id) then
+		local relax = LQS.relax_requirements()
 		local price = BM.part_modify_price(crafted.weapon_id, part_id, global_value)
-		if BM.cash_total() < price then
+		if not relax and BM.cash_total() < price then
 			return false, "cant_afford_cash"
 		end
 
 		local ok, err = pcall(function()
-			blm:buy_and_modify_weapon(category, slot, global_value, part_id, false, false)
+			blm:buy_and_modify_weapon(category, slot, global_value, part_id, relax, false)
 		end)
 		if not ok then
 			LQS:log("install_weapon_part buy failed: " .. tostring(err))
@@ -1126,7 +1397,7 @@ function BM.is_dlc_content_unlocked(dlc_or_gv)
 end
 
 -- Returns: buyable (bool), reason (string), detail (table|nil)
-function BM.diagnose_weapon_lock(weapon_id)
+function BM.diagnose_weapon_lock(weapon_id, payload)
 	if not weapon_id then
 		return false, "missing_weapon", nil
 	end
@@ -1142,10 +1413,6 @@ function BM.diagnose_weapon_lock(weapon_id)
 		if ok then
 			unlocked = result and true or false
 		end
-	end
-
-	if unlocked then
-		return true, nil, nil
 	end
 
 	local weapon_td = tweak_data and tweak_data.weapon and tweak_data.weapon[weapon_id]
@@ -1185,16 +1452,32 @@ function BM.diagnose_weapon_lock(weapon_id)
 	end
 
 	if data and data.skill_based then
-		return false, "skill_locked", nil
+		local factory_id = managers.weapon_factory and managers.weapon_factory.get_factory_id_by_weapon_id and managers.weapon_factory:get_factory_id_by_weapon_id(weapon_id)
+		return diagnose_skill_lock(weapon_id, payload, factory_id)
+	end
+
+	if unlocked then
+		return true, nil, nil
 	end
 
 	local required_level = data and tonumber(data.level) or 0
 	local player_level = managers.experience and managers.experience:current_level() or 0
 	if required_level > 0 and player_level < required_level then
+		if LQS.relax_requirements() then
+			return true, "level_relaxed", {
+				required_level = required_level,
+				player_level = player_level
+			}
+		end
+
 		return false, "level_locked", {
 			required_level = required_level,
 			player_level = player_level
 		}
+	end
+
+	if LQS.relax_requirements() then
+		return true, "level_relaxed", nil
 	end
 
 	return false, "locked", {
@@ -1203,9 +1486,18 @@ function BM.diagnose_weapon_lock(weapon_id)
 	}
 end
 
-function BM.is_weapon_unlocked_for_buy(weapon_id)
-	local buyable, reason, detail = BM.diagnose_weapon_lock(weapon_id)
+function BM.is_weapon_unlocked_for_buy(weapon_id, payload)
+	local buyable, reason, detail = BM.diagnose_weapon_lock(weapon_id, payload)
 	return buyable, reason, detail
+end
+
+function BM.grant_weapon_unlock(weapon_id)
+	local data = Global.blackmarket_manager and Global.blackmarket_manager.weapons and Global.blackmarket_manager.weapons[weapon_id]
+	if data then
+		data.unlocked = true
+		return true
+	end
+	return false
 end
 
 function BM.find_empty_weapon_slot(category)
@@ -1284,7 +1576,7 @@ function BM.collect_missing_weapons(payload)
 				local weapon_id = BM.weapon_id_from_wanted(wanted)
 				local buyable, reason, detail = false, fac_reason or "custom_missing", nil
 				if fac_ok then
-					buyable, reason, detail = BM.is_weapon_unlocked_for_buy(weapon_id)
+					buyable, reason, detail = BM.is_weapon_unlocked_for_buy(weapon_id, payload)
 				end
 				missing[#missing + 1] = {
 					weapon_key = key,
@@ -1305,7 +1597,7 @@ function BM.collect_missing_weapons(payload)
 	return missing
 end
 
-function BM.execute_weapon_buy_plan(category, wanted, plan)
+function BM.execute_weapon_buy_plan(category, wanted, plan, payload)
 	local blm = managers.blackmarket
 	if not blm or type(plan) ~= "table" or not plan.slot then
 		return nil, "bad_plan"
@@ -1316,9 +1608,22 @@ function BM.execute_weapon_buy_plan(category, wanted, plan)
 		return nil, "missing_weapon"
 	end
 
-	local buyable, reason = BM.is_weapon_unlocked_for_buy(weapon_id)
+	local buyable, reason = BM.is_weapon_unlocked_for_buy(weapon_id, payload)
+	local data = Global.blackmarket_manager and Global.blackmarket_manager.weapons and Global.blackmarket_manager.weapons[weapon_id]
+	if data and data.skill_based and data.unlocked then
+		buyable = true
+	end
 	if not buyable then
 		return nil, reason or "locked"
+	end
+
+	if data and data.skill_based and not data.unlocked then
+		return nil, "skill_locked"
+	end
+
+	local relax = LQS.relax_requirements()
+	if relax then
+		BM.grant_weapon_unlock(weapon_id)
 	end
 
 	local need_unlock = plan.unlock_slot == true or not blm:is_weapon_slot_unlocked(category, plan.slot)
@@ -1326,7 +1631,7 @@ function BM.execute_weapon_buy_plan(category, wanted, plan)
 	local weapon_price = BM.weapon_buy_price(weapon_id)
 	local total = slot_price + weapon_price
 
-	if BM.cash_total() < total then
+	if not relax and BM.cash_total() < total then
 		return nil, "cant_afford_cash"
 	end
 
@@ -1336,10 +1641,14 @@ function BM.execute_weapon_buy_plan(category, wanted, plan)
 		end
 
 		if need_unlock then
-			blm:buy_unlock_weapon_slot(category, plan.slot)
+			if relax and blm._unlock_weapon_slot then
+				blm:_unlock_weapon_slot(category, plan.slot)
+			else
+				blm:buy_unlock_weapon_slot(category, plan.slot)
+			end
 		end
 
-		blm:on_buy_weapon_platform(category, weapon_id, plan.slot, false)
+		blm:on_buy_weapon_platform(category, weapon_id, plan.slot, relax)
 	end)
 
 	if not ok then
@@ -1347,7 +1656,7 @@ function BM.execute_weapon_buy_plan(category, wanted, plan)
 		return nil, "buy_failed"
 	end
 
-	return plan.slot, "bought"
+	return plan.slot, relax and "granted" or "bought"
 end
 
 function BM.find_mask_slot(wanted)
@@ -1378,7 +1687,7 @@ function BM.apply_equipment_payload(payload, options)
 		return nil, "bad_payload"
 	end
 
-	BM.apply_skills_payload(payload, summary, options.skillset_index)
+	BM.apply_skills_payload(payload, summary, options)
 
 	summary.bought_weapons = summary.bought_weapons or {}
 
@@ -1400,7 +1709,7 @@ function BM.apply_equipment_payload(payload, options)
 		if not slot then
 			local plan = options.weapon_plans and options.weapon_plans[key]
 			if plan and plan.action == "buy" then
-				local bought_slot, buy_reason = BM.execute_weapon_buy_plan(category, wanted, plan)
+				local bought_slot, buy_reason = BM.execute_weapon_buy_plan(category, wanted, plan, payload)
 				if not bought_slot then
 					mark_skipped(summary, key, buy_reason or "buy_failed")
 					return
@@ -1481,7 +1790,14 @@ function BM.apply_equipment_payload(payload, options)
 				id = payload.melee
 			})
 		else
-			local ok, reason, detail = diagnose_bm_item_lock("melee_weapons", payload.melee, "melee_weapons")
+			local ok, reason, detail = diagnose_bm_item_lock("melee_weapons", payload.melee, "melee_weapons", payload)
+			local melee_data = Global.blackmarket_manager and Global.blackmarket_manager.melee_weapons and Global.blackmarket_manager.melee_weapons[payload.melee]
+			if ok and melee_data and melee_data.skill_based and not melee_data.unlocked then
+				ok, reason = false, "skill_locked"
+			end
+			if ok and LQS.relax_requirements() and not is_unlocked_table("melee_weapons", payload.melee) then
+				BM.grant_bm_unlock("melee_weapons", payload.melee)
+			end
 			if ok then
 				blm:equip_melee_weapon(payload.melee)
 				mark_applied(summary, "melee")
@@ -1498,7 +1814,14 @@ function BM.apply_equipment_payload(payload, options)
 				id = payload.grenade
 			})
 		else
-			local ok, reason, detail = diagnose_bm_item_lock("grenades", payload.grenade, "projectiles")
+			local ok, reason, detail = diagnose_bm_item_lock("grenades", payload.grenade, "projectiles", payload)
+			local nade_data = Global.blackmarket_manager and Global.blackmarket_manager.grenades and Global.blackmarket_manager.grenades[payload.grenade]
+			if ok and nade_data and nade_data.skill_based and not nade_data.unlocked then
+				ok, reason = false, "skill_locked"
+			end
+			if ok and LQS.relax_requirements() and not is_unlocked_table("grenades", payload.grenade) then
+				BM.grant_bm_unlock("grenades", payload.grenade)
+			end
 			if ok then
 				blm:equip_grenade(payload.grenade)
 				mark_applied(summary, "grenade")
@@ -1509,7 +1832,10 @@ function BM.apply_equipment_payload(payload, options)
 	end
 
 	if payload.armor then
-		local ok, reason, detail = diagnose_bm_item_lock("armors", payload.armor, "armors")
+		local ok, reason, detail = diagnose_bm_item_lock("armors", payload.armor, "armors", payload)
+		if ok and LQS.relax_requirements() and not is_unlocked_table("armors", payload.armor) then
+			BM.grant_bm_unlock("armors", payload.armor)
+		end
 		if ok then
 			blm:equip_armor(payload.armor)
 			mark_applied(summary, "armor")

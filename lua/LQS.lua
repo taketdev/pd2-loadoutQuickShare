@@ -2,8 +2,12 @@ _G.LQS = _G.LQS or {}
 
 LQS.path = LQS.path or ModPath
 LQS.save_path = SavePath .. "loadout_quick_share.json"
-LQS.version = "0.9.2"
+LQS.version = "0.9.3"
 LQS.settings = LQS.settings or {}
+
+function LQS.relax_requirements()
+	return LQS.settings and LQS.settings.relax_requirements == true
+end
 
 function LQS:log(message)
 	log("[LoadoutQuickShare] " .. tostring(message))
@@ -52,5 +56,9 @@ function LQS:Load()
 		for key, value in pairs(data) do
 			self.settings[key] = value
 		end
+	end
+
+	if self.settings.relax_requirements == nil then
+		self.settings.relax_requirements = false
 	end
 end

@@ -405,7 +405,12 @@ function Dialogs.format_import_summary(summary)
 		lines[#lines + 1] = ""
 		lines[#lines + 1] = managers.localization:text("lqs_import_summary_notes")
 		for _, note in ipairs(summary.notes) do
-			lines[#lines + 1] = "- " .. tostring(note)
+			local note_key = "lqs_note_" .. tostring(note)
+			if managers.localization.exists and managers.localization:exists(note_key) then
+				lines[#lines + 1] = "- " .. managers.localization:text(note_key)
+			else
+				lines[#lines + 1] = "- " .. tostring(note)
+			end
 		end
 	end
 
@@ -449,7 +454,8 @@ function Dialogs.format_missing_weapons_preview(missing)
 
 	for _, entry in ipairs(missing) do
 		if entry.buyable then
-			lines[#lines + 1] = managers.localization:text("lqs_import_missing_weapon_line", {
+			local line_key = LQS.relax_requirements() and "lqs_import_missing_weapon_relax_line" or "lqs_import_missing_weapon_line"
+			lines[#lines + 1] = managers.localization:text(line_key, {
 				weapon = tostring(entry.weapon_key),
 				name = tostring(entry.name or entry.weapon_id),
 				price = LQS.Blackmarket.format_amount(entry.price)
@@ -516,7 +522,11 @@ function Dialogs.format_missing_attachments_preview(missing)
 		if entry.can_unlock_cc == false and entry.unlock_reason then
 			suffix = " [" .. Dialogs.format_reason(entry.unlock_reason, entry.detail) .. "]"
 		end
-		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_costs_line", {
+		local line_key = "lqs_import_missing_attachment_costs_line"
+		if LQS.relax_requirements() and entry.can_unlock_cc then
+			line_key = "lqs_import_missing_attachment_relax_line"
+		end
+		lines[#lines + 1] = managers.localization:text(line_key, {
 			weapon = tostring(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
 			cc = LQS.Blackmarket.format_amount(entry.cc_price),

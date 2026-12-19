@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.3] - Unreleased
+
+### Added
+- Optional settings toggle **Relax requirements** (default off)
+- When on: import skips cash, Continental Coins and level checks (no deduction)
+- When on: fewer purchase dialogs; allowed missing weapons/attachments are granted automatically
+- When on: choose skills (available points or force) and perk (keep local or fill), with have vs need
+
+### Notes
+- DLC and achievements are still required
+- Skill-unlock weapons/items apply only if the unlocking skill is in the imported loadout
+- Full weapon slots still ask Replace / Skip / Abort
+
 ## [0.9.2] - Unreleased
 
 ### Added
