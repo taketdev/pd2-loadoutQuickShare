@@ -2,7 +2,7 @@
 	"name": "Loadout Quick Share",
 	"description": "Share complete PAYDAY 2 loadouts via a compact clipboard code.",
 	"author": "diskri",
-	"version": "0.9.5",
+	"version": "1.0",
 	"blt_version": 2,
 	"pre_hooks": [
 		{

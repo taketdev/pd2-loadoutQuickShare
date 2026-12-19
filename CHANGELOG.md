@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0] - Unreleased
+
+### Added
+- README with installation, export/import, requirements and known limitations
+
+### Notes
+- First stable release of the offline `LQS1:` loadout share flow
+- Slot unlock and full-slot replace/skip/abort are implemented, but still hard to play-test
+- Older `LQS1:` codes from format `2` and `3` still import
+
 ## [0.9.5] - Unreleased
 
 ### Changed
