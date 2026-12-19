@@ -117,6 +117,11 @@
 	"lqs_reason_unexpected": "Unexpected internal error",
 	"lqs_reason_cant_afford_cash": "Not enough cash",
 	"lqs_reason_cant_afford_cc": "Not enough Continental Coins",
+	"lqs_reason_custom_missing": "Custom mod missing on this client ($id;)",
+	"lqs_reason_custom_present": "Custom content (BeardLib) present",
+	"lqs_import_no_custom_blocked": "No missing BeardLib customs detected.",
+	"lqs_import_custom_blocked_preview": "Missing custom content — will be skipped ($count;):",
+	"lqs_import_custom_blocked_line": "- [$key;] $id; ($reason;)",
 
 	"lqs_ok": "OK",
 	"lqs_cancel": "Cancel",

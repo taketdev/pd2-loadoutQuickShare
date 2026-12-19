@@ -308,6 +308,12 @@ function Dialogs.format_reason(reason, detail)
 		return managers.localization:text("lqs_reason_event_locked")
 	elseif reason == "locked" then
 		return managers.localization:text("lqs_reason_locked")
+	elseif reason == "custom_missing" then
+		return managers.localization:text("lqs_reason_custom_missing", {
+			id = tostring(detail.id or detail.name or "?")
+		})
+	elseif reason == "custom_present" then
+		return managers.localization:text("lqs_reason_custom_present")
 	elseif reason == "declined" or reason == "declined_replace" or reason == "slot_full_skipped" then
 		return managers.localization:text("lqs_reason_declined")
 	end
@@ -401,6 +407,29 @@ function Dialogs.format_import_summary(summary)
 		for _, note in ipairs(summary.notes) do
 			lines[#lines + 1] = "- " .. tostring(note)
 		end
+	end
+
+	return table.concat(lines, "\n")
+end
+
+function Dialogs.format_customs_preview(blocked)
+	blocked = blocked or {}
+	if #blocked == 0 then
+		return managers.localization:text("lqs_import_no_custom_blocked")
+	end
+
+	local lines = {
+		managers.localization:text("lqs_import_custom_blocked_preview", {
+			count = tostring(#blocked)
+		})
+	}
+
+	for _, entry in ipairs(blocked) do
+		lines[#lines + 1] = managers.localization:text("lqs_import_custom_blocked_line", {
+			key = tostring(entry.key),
+			id = tostring(entry.name or entry.id),
+			reason = Dialogs.format_reason(entry.reason, entry)
+		})
 	end
 
 	return table.concat(lines, "\n")

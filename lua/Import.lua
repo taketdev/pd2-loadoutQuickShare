@@ -387,12 +387,15 @@ end
 function Import.confirm_and_apply(index, payload, skillset_index)
 	local missing_weapons = LQS.Blackmarket.collect_missing_weapons(payload)
 	local missing = LQS.Blackmarket.collect_missing_attachments(payload)
+	local customs = LQS.Blackmarket.scan_payload_customs(payload)
 	local confirm_text = managers.localization:text("lqs_import_overwrite_confirm", {
 		name = LQS.Dialogs.profile_label(index),
 		skillset = LQS.Dialogs.skillset_label(skillset_index)
 	})
 
 	confirm_text = confirm_text
+		.. "\n\n"
+		.. LQS.Dialogs.format_customs_preview(customs)
 		.. "\n\n"
 		.. LQS.Dialogs.format_missing_weapons_preview(missing_weapons)
 		.. "\n\n"

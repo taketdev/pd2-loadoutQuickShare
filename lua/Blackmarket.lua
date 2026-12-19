@@ -427,6 +427,140 @@ function BM.part_global_value(part_id)
 	return td.global_value or "normal"
 end
 
+-- BeardLib customs set `custom = true`. Missing IDs (mod not installed) also count as unavailable.
+function BM.factory_availability(factory_id)
+	if not factory_id then
+		return false, "missing_data"
+	end
+
+	local fac = tweak_data and tweak_data.weapon and tweak_data.weapon.factory and tweak_data.weapon.factory[factory_id]
+	if not fac then
+		return false, "custom_missing"
+	end
+
+	if fac.custom then
+		return true, "custom_present"
+	end
+
+	return true, nil
+end
+
+function BM.part_availability(part_id)
+	if not part_id then
+		return false, "missing_data"
+	end
+
+	local part = tweak_data and tweak_data.weapon and tweak_data.weapon.factory and tweak_data.weapon.factory.parts and tweak_data.weapon.factory.parts[part_id]
+	if not part then
+		return false, "custom_missing"
+	end
+
+	if part.custom then
+		return true, "custom_present"
+	end
+
+	return true, nil
+end
+
+function BM.tweak_item_availability(group, id)
+	if not id then
+		return false, "missing_data"
+	end
+
+	local td = tweak_data and tweak_data.blackmarket and tweak_data.blackmarket[group] and tweak_data.blackmarket[group][id]
+	if not td then
+		-- Some throwables live under projectiles
+		if group == "projectiles" or group == "grenades" then
+			td = tweak_data.blackmarket and (tweak_data.blackmarket.projectiles and tweak_data.blackmarket.projectiles[id])
+		end
+	end
+
+	if not td then
+		return false, "custom_missing"
+	end
+
+	if td.custom then
+		return true, "custom_present"
+	end
+
+	return true, nil
+end
+
+function BM.scan_payload_customs(payload)
+	local blocked = {}
+	if type(payload) ~= "table" then
+		return blocked
+	end
+
+	local function add(key, id, reason)
+		blocked[#blocked + 1] = {
+			key = key,
+			id = id,
+			name = tostring(id),
+			reason = reason or "custom_missing"
+		}
+	end
+
+	for _, key in ipairs({
+		"primary",
+		"secondary"
+	}) do
+		local wanted = payload[key]
+		if type(wanted) == "table" and wanted.factory_id then
+			local ok, reason = BM.factory_availability(wanted.factory_id)
+			if not ok then
+				add(key, wanted.factory_id, reason)
+			else
+				for _, part_id in ipairs(wanted.blueprint or {}) do
+					if not BM.is_default_part(wanted.factory_id, part_id) then
+						local part_ok, part_reason = BM.part_availability(part_id)
+						if not part_ok then
+							add(key .. "_attachment", part_id, part_reason)
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if payload.mask and payload.mask.mask_id then
+		local ok, reason = BM.tweak_item_availability("masks", payload.mask.mask_id)
+		if not ok then
+			add("mask", payload.mask.mask_id, reason)
+		end
+	end
+
+	if payload.melee then
+		local ok, reason = BM.tweak_item_availability("melee_weapons", payload.melee)
+		if not ok then
+			add("melee", payload.melee, reason)
+		end
+	end
+
+	if payload.grenade then
+		local ok, reason = BM.tweak_item_availability("projectiles", payload.grenade)
+		if not ok then
+			add("grenade", payload.grenade, reason)
+		end
+	end
+
+	if payload.player_style then
+		local ok, reason = BM.tweak_item_availability("player_styles", payload.player_style)
+		if not ok then
+			add("player_style", payload.player_style, reason)
+		end
+	end
+
+	if payload.glove_id then
+		local ok, reason = BM.tweak_item_availability("gloves", payload.glove_id)
+		if not ok then
+			add("glove_id", payload.glove_id, reason)
+		end
+	end
+
+	return blocked
+end
+
 function BM.is_default_part(factory_id, part_id)
 	if not factory_id or not part_id or not managers.weapon_factory then
 		return false
@@ -592,7 +726,14 @@ function BM.analyze_weapon_attachments(weapon_key, wanted)
 		elseif BM.is_part_owned(part_id) then
 			result.owned[#result.owned + 1] = part_id
 		else
-			result.missing[#result.missing + 1] = BM.make_missing_attachment_entry(weapon_key, factory_id, weapon_id, part_id)
+			local part_ok, part_reason = BM.part_availability(part_id)
+			local entry = BM.make_missing_attachment_entry(weapon_key, factory_id, weapon_id, part_id)
+			if not part_ok then
+				entry.can_unlock_cc = false
+				entry.unlock_reason = part_reason or "custom_missing"
+				entry.custom_blocked = true
+			end
+			result.missing[#result.missing + 1] = entry
 		end
 	end
 
@@ -621,7 +762,7 @@ end
 function BM.filter_unlockable_attachments(missing)
 	local unlockable = {}
 	for _, entry in ipairs(missing or {}) do
-		if entry.can_unlock_cc then
+		if entry.can_unlock_cc and not entry.custom_blocked then
 			unlockable[#unlockable + 1] = entry
 		end
 	end
@@ -777,6 +918,11 @@ function BM.install_weapon_part(category, slot, part_id, options)
 		return true, "default"
 	end
 
+	local part_ok, part_reason = BM.part_availability(part_id)
+	if not part_ok then
+		return false, part_reason or "custom_missing"
+	end
+
 	local owned = BM.is_part_owned(part_id)
 	if not owned and allow_unlock_part(options, part_id) then
 		local ok, unlock_reason = BM.unlock_part_with_coins(part_id)
@@ -868,7 +1014,7 @@ function BM.apply_weapon_blueprint(category, slot, wanted, options, summary, wea
 						name = BM.part_display_name(part_id)
 					}
 				end
-			elseif reason == "not_owned" or reason == "cant_afford_cc" or reason == "cant_afford_cash" or reason == "unlockable_only" or reason == "event_locked" or reason == "dlc_locked" then
+			elseif reason == "not_owned" or reason == "cant_afford_cc" or reason == "cant_afford_cash" or reason == "unlockable_only" or reason == "event_locked" or reason == "dlc_locked" or reason == "custom_missing" then
 				local weapon_id = managers.weapon_factory:get_weapon_id_by_factory_id(wanted.factory_id)
 				local entry = BM.make_missing_attachment_entry(weapon_key, wanted.factory_id, weapon_id, part_id)
 				entry.reason = reason
@@ -1134,16 +1280,20 @@ function BM.collect_missing_weapons(payload)
 		if type(wanted) == "table" and wanted.factory_id then
 			local slot = BM.find_weapon_slot(category, wanted)
 			if not slot then
+				local fac_ok, fac_reason = BM.factory_availability(wanted.factory_id)
 				local weapon_id = BM.weapon_id_from_wanted(wanted)
-				local buyable, reason, detail = BM.is_weapon_unlocked_for_buy(weapon_id)
+				local buyable, reason, detail = false, fac_reason or "custom_missing", nil
+				if fac_ok then
+					buyable, reason, detail = BM.is_weapon_unlocked_for_buy(weapon_id)
+				end
 				missing[#missing + 1] = {
 					weapon_key = key,
 					category = category,
 					wanted = wanted,
 					weapon_id = weapon_id,
 					factory_id = wanted.factory_id,
-					name = BM.weapon_display_name(weapon_id),
-					price = BM.weapon_buy_price(weapon_id),
+					name = BM.weapon_display_name(weapon_id) or tostring(wanted.factory_id),
+					price = fac_ok and BM.weapon_buy_price(weapon_id) or 0,
 					buyable = buyable == true,
 					reason = reason,
 					detail = detail
@@ -1238,6 +1388,14 @@ function BM.apply_equipment_payload(payload, options)
 			return
 		end
 
+		local fac_ok, fac_reason = BM.factory_availability(wanted.factory_id)
+		if not fac_ok then
+			mark_skipped(summary, key, fac_reason or "custom_missing", {
+				id = wanted.factory_id
+			})
+			return
+		end
+
 		local slot, match = BM.find_weapon_slot(category, wanted)
 		if not slot then
 			local plan = options.weapon_plans and options.weapon_plans[key]
@@ -1297,35 +1455,56 @@ function BM.apply_equipment_payload(payload, options)
 	try_weapon("secondary", "secondaries")
 
 	if payload.mask then
-		local slot, match = BM.find_mask_slot(payload.mask)
-		if slot then
-			blm:equip_mask(slot)
-			mark_applied(summary, "mask")
-			if match ~= "exact" then
-				summary.notes[#summary.notes + 1] = "mask_cosmetics_ignored"
-			end
+		local mask_ok, mask_reason = BM.tweak_item_availability("masks", payload.mask.mask_id)
+		if not mask_ok then
+			mark_skipped(summary, "mask", mask_reason or "custom_missing", {
+				id = payload.mask.mask_id
+			})
 		else
-			mark_skipped(summary, "mask", match or "not_owned")
+			local slot, match = BM.find_mask_slot(payload.mask)
+			if slot then
+				blm:equip_mask(slot)
+				mark_applied(summary, "mask")
+				if match ~= "exact" then
+					summary.notes[#summary.notes + 1] = "mask_cosmetics_ignored"
+				end
+			else
+				mark_skipped(summary, "mask", match or "not_owned")
+			end
 		end
 	end
 
 	if payload.melee then
-		local ok, reason, detail = diagnose_bm_item_lock("melee_weapons", payload.melee, "melee_weapons")
-		if ok then
-			blm:equip_melee_weapon(payload.melee)
-			mark_applied(summary, "melee")
+		local avail_ok, avail_reason = BM.tweak_item_availability("melee_weapons", payload.melee)
+		if not avail_ok then
+			mark_skipped(summary, "melee", avail_reason or "custom_missing", {
+				id = payload.melee
+			})
 		else
-			mark_skipped(summary, "melee", reason or "locked", detail)
+			local ok, reason, detail = diagnose_bm_item_lock("melee_weapons", payload.melee, "melee_weapons")
+			if ok then
+				blm:equip_melee_weapon(payload.melee)
+				mark_applied(summary, "melee")
+			else
+				mark_skipped(summary, "melee", reason or "locked", detail)
+			end
 		end
 	end
 
 	if payload.grenade then
-		local ok, reason, detail = diagnose_bm_item_lock("grenades", payload.grenade, "projectiles")
-		if ok then
-			blm:equip_grenade(payload.grenade)
-			mark_applied(summary, "grenade")
+		local avail_ok, avail_reason = BM.tweak_item_availability("projectiles", payload.grenade)
+		if not avail_ok then
+			mark_skipped(summary, "grenade", avail_reason or "custom_missing", {
+				id = payload.grenade
+			})
 		else
-			mark_skipped(summary, "grenade", reason or "locked", detail)
+			local ok, reason, detail = diagnose_bm_item_lock("grenades", payload.grenade, "projectiles")
+			if ok then
+				blm:equip_grenade(payload.grenade)
+				mark_applied(summary, "grenade")
+			else
+				mark_skipped(summary, "grenade", reason or "locked", detail)
+			end
 		end
 	end
 
@@ -1379,29 +1558,43 @@ function BM.apply_equipment_payload(payload, options)
 	end
 
 	if payload.player_style and blm.set_equipped_player_style then
-		local ok, err = pcall(function()
-			blm:set_equipped_player_style(payload.player_style)
-			if payload.suit_variation and blm.set_suit_variations then
-				local variations = blm.get_suit_variations and blm:get_suit_variations() or {}
-				variations[payload.player_style] = payload.suit_variation
-				blm:set_suit_variations(variations)
-			end
-		end)
-		if ok then
-			mark_applied(summary, "player_style")
+		local avail_ok, avail_reason = BM.tweak_item_availability("player_styles", payload.player_style)
+		if not avail_ok then
+			mark_skipped(summary, "player_style", avail_reason or "custom_missing", {
+				id = payload.player_style
+			})
 		else
-			mark_skipped(summary, "player_style", tostring(err))
+			local ok, err = pcall(function()
+				blm:set_equipped_player_style(payload.player_style)
+				if payload.suit_variation and blm.set_suit_variations then
+					local variations = blm.get_suit_variations and blm:get_suit_variations() or {}
+					variations[payload.player_style] = payload.suit_variation
+					blm:set_suit_variations(variations)
+				end
+			end)
+			if ok then
+				mark_applied(summary, "player_style")
+			else
+				mark_skipped(summary, "player_style", tostring(err))
+			end
 		end
 	end
 
 	if payload.glove_id and blm.set_equipped_glove_id then
-		local ok, err = pcall(function()
-			blm:set_equipped_glove_id(payload.glove_id)
-		end)
-		if ok then
-			mark_applied(summary, "glove_id")
+		local avail_ok, avail_reason = BM.tweak_item_availability("gloves", payload.glove_id)
+		if not avail_ok then
+			mark_skipped(summary, "glove_id", avail_reason or "custom_missing", {
+				id = payload.glove_id
+			})
 		else
-			mark_skipped(summary, "glove_id", tostring(err))
+			local ok, err = pcall(function()
+				blm:set_equipped_glove_id(payload.glove_id)
+			end)
+			if ok then
+				mark_applied(summary, "glove_id")
+			else
+				mark_skipped(summary, "glove_id", tostring(err))
+			end
 		end
 	end
 

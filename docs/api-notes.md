@@ -59,6 +59,11 @@ Vanilla `lib/` scripts are packaged with the game. Confirm method names in-game 
 - DLC name: `tweak_data.lootdrop.global_values[id].name_id`
 - Note: vanilla `system_menu:show_buttons` has no mouse-wheel scroll — LQS paginates long pickers
 
+### BeardLib customs
+- Custom factory/parts/masks/etc. set `custom = true` in tweak_data (BeardLib Weapon/WeaponMod modules)
+- Missing IDs (mod not installed on receiver) → skip as `custom_missing`
+- Present customs on both sides → apply normally; deep sync of unknown customs is post-1.0
+
 ### Equip (used by import v0.4)
 - `equip_weapon(category, slot, skip_outfit)`
 - `equip_mask(slot)`

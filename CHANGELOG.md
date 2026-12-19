@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.2] - Unreleased
+
+### Added
+- Detect BeardLib custom weapons/parts/masks/melee/throwables/suits/gloves
+- Missing customs on the receiver are skipped with a clear reason (not crashed)
+- Import preview lists custom content that cannot be applied
+
+### Notes
+- Customs that **are** installed on the receiver still apply normally
+- Deep custom transfer remains out of scope until after 1.0
+
 ## [0.9.1] - Unreleased
 
 ### Added
