@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.4] - Unreleased
+
+### Changed
+- Clearer options layout: export/import, relax toggle, hotkeys, then codec check
+- Shorter dialog texts and action buttons (Overwrite, Buy, Unlock, Install)
+- Import summary uses readable names instead of internal keys
+- Empty custom-content preview is hidden; long lists show a short remainder line
+- Relaxed imports label added weapons as granted, not bought
+
 ## [0.9.3] - Unreleased
 
 ### Added

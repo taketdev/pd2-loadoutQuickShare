@@ -150,7 +150,9 @@ function Import.ask_install_then_apply(index, payload, skillset_index, missing, 
 			end,
 			function()
 				apply_with_install_set({})
-			end
+			end,
+			managers.localization:text("lqs_import_install_yes"),
+			managers.localization:text("lqs_import_install_no")
 		)
 		return
 	end
@@ -204,7 +206,9 @@ function Import.ask_unlock_then_install(index, payload, skillset_index, missing,
 			end,
 			function()
 				continue_with({})
-			end
+			end,
+			managers.localization:text("lqs_import_unlock_yes"),
+			managers.localization:text("lqs_import_unlock_no")
 		)
 		return
 	end
@@ -267,7 +271,9 @@ local function offer_buy_weapon(entry, plan_slot, unlock_slot, replace_slot, on_
 				action = "skip",
 				reason = "declined"
 			})
-		end
+		end,
+		managers.localization:text("lqs_import_buy_weapon_yes"),
+		managers.localization:text("lqs_import_weapon_skip")
 	)
 end
 
@@ -295,7 +301,7 @@ local function ask_replace_slot(entry, on_done)
 	LQS.Dialogs.show_paged_picker(
 		managers.localization:text("lqs_import_replace_slot_title"),
 		managers.localization:text("lqs_import_replace_slot_prompt", {
-			weapon = tostring(entry.weapon_key),
+			weapon = LQS.Dialogs.slot_label(entry.weapon_key),
 			name = tostring(entry.name or entry.weapon_id)
 		}),
 		entries,
@@ -570,9 +576,12 @@ function Import.confirm_and_apply(index, payload, skillset_index)
 		skillset = LQS.Dialogs.skillset_label(skillset_index)
 	})
 
+	local customs_preview = LQS.Dialogs.format_customs_preview(customs)
+	if customs_preview then
+		confirm_text = confirm_text .. "\n\n" .. customs_preview
+	end
+
 	confirm_text = confirm_text
-		.. "\n\n"
-		.. LQS.Dialogs.format_customs_preview(customs)
 		.. "\n\n"
 		.. LQS.Dialogs.format_missing_weapons_preview(missing_weapons)
 		.. "\n\n"
@@ -587,7 +596,10 @@ function Import.confirm_and_apply(index, payload, skillset_index)
 		confirm_text,
 		function()
 			ask_skills_then_continue(index, payload, skillset_index, missing_weapons, missing)
-		end
+		end,
+		nil,
+		managers.localization:text("lqs_import_overwrite_yes"),
+		managers.localization:text("lqs_cancel")
 	)
 end
 

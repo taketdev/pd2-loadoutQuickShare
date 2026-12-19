@@ -4,6 +4,42 @@ LQS.Dialogs = LQS.Dialogs or {}
 
 local Dialogs = LQS.Dialogs
 local PICKER_PAGE_SIZE = 10
+local PREVIEW_LIST_LIMIT = 8
+
+local function loc_or(key, fallback)
+	if managers.localization and managers.localization.exists and managers.localization:exists(key) then
+		return managers.localization:text(key)
+	end
+	return fallback
+end
+
+function Dialogs.item_label(key)
+	key = tostring(key or "?")
+	return loc_or("lqs_item_" .. key, key)
+end
+
+function Dialogs.slot_label(weapon_key)
+	if weapon_key == "secondary" then
+		return managers.localization:text("lqs_item_secondary")
+	end
+	if weapon_key == "primary" then
+		return managers.localization:text("lqs_item_primary")
+	end
+	return Dialogs.item_label(weapon_key)
+end
+
+local function append_capped_lines(lines, items, formatter)
+	items = items or {}
+	local limit = math.min(#items, PREVIEW_LIST_LIMIT)
+	for i = 1, limit do
+		lines[#lines + 1] = formatter(items[i])
+	end
+	if #items > PREVIEW_LIST_LIMIT then
+		lines[#lines + 1] = managers.localization:text("lqs_list_more", {
+			count = tostring(#items - PREVIEW_LIST_LIMIT)
+		})
+	end
+end
 
 function Dialogs.profile_label(index)
 	local current = managers.multi_profile and managers.multi_profile:current_profile_index()
@@ -335,27 +371,31 @@ function Dialogs.format_import_summary(summary)
 	})
 
 	if summary.applied and #summary.applied > 0 then
-		lines[#lines + 1] = table.concat(summary.applied, ", ")
+		local labels = {}
+		for _, key in ipairs(summary.applied) do
+			labels[#labels + 1] = Dialogs.item_label(key)
+		end
+		lines[#lines + 1] = table.concat(labels, ", ")
 	end
 
-	lines[#lines + 1] = ""
-	lines[#lines + 1] = managers.localization:text("lqs_import_summary_skipped", {
-		count = tostring(#(summary.skipped or {}))
-	})
-
 	if summary.skipped and #summary.skipped > 0 then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = managers.localization:text("lqs_import_summary_skipped", {
+			count = tostring(#summary.skipped)
+		})
 		for _, entry in ipairs(summary.skipped) do
-			lines[#lines + 1] = tostring(entry.key) .. " — " .. Dialogs.format_reason(entry.reason, entry.detail)
+			lines[#lines + 1] = Dialogs.item_label(entry.key) .. " — " .. Dialogs.format_reason(entry.reason, entry.detail)
 		end
 	end
 
 	if summary.bought_weapons and #summary.bought_weapons > 0 then
 		lines[#lines + 1] = ""
-		lines[#lines + 1] = managers.localization:text("lqs_import_summary_bought_weapons", {
+		local bought_key = LQS.relax_requirements() and "lqs_import_summary_granted_weapons" or "lqs_import_summary_bought_weapons"
+		lines[#lines + 1] = managers.localization:text(bought_key, {
 			count = tostring(#summary.bought_weapons)
 		})
 		for _, entry in ipairs(summary.bought_weapons) do
-			lines[#lines + 1] = "- [" .. tostring(entry.weapon_key) .. "] " .. tostring(entry.name or entry.weapon_id)
+			lines[#lines + 1] = "- [" .. Dialogs.slot_label(entry.weapon_key) .. "] " .. tostring(entry.name or entry.weapon_id)
 		end
 	end
 
@@ -365,7 +405,7 @@ function Dialogs.format_import_summary(summary)
 			count = tostring(#summary.unlocked_attachments)
 		})
 		for _, entry in ipairs(summary.unlocked_attachments) do
-			lines[#lines + 1] = "- [" .. tostring(entry.weapon_key) .. "] " .. tostring(entry.name or entry.part_id)
+			lines[#lines + 1] = "- [" .. Dialogs.slot_label(entry.weapon_key) .. "] " .. tostring(entry.name or entry.part_id)
 		end
 	end
 
@@ -375,7 +415,7 @@ function Dialogs.format_import_summary(summary)
 			count = tostring(#summary.bought_attachments)
 		})
 		for _, entry in ipairs(summary.bought_attachments) do
-			lines[#lines + 1] = "- [" .. tostring(entry.weapon_key) .. "] " .. tostring(entry.name or entry.part_id)
+			lines[#lines + 1] = "- [" .. Dialogs.slot_label(entry.weapon_key) .. "] " .. tostring(entry.name or entry.part_id)
 		end
 	end
 
@@ -393,7 +433,7 @@ function Dialogs.format_import_summary(summary)
 		})
 		for _, entry in ipairs(summary.missing_attachments) do
 			lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_costs_line", {
-				weapon = tostring(entry.weapon_key),
+				weapon = Dialogs.slot_label(entry.weapon_key),
 				name = tostring(entry.name or entry.part_id),
 				cc = LQS.Blackmarket.format_amount(entry.cc_price),
 				cash = LQS.Blackmarket.format_amount(entry.cash_price or entry.price)
@@ -420,7 +460,7 @@ end
 function Dialogs.format_customs_preview(blocked)
 	blocked = blocked or {}
 	if #blocked == 0 then
-		return managers.localization:text("lqs_import_no_custom_blocked")
+		return nil
 	end
 
 	local lines = {
@@ -429,13 +469,13 @@ function Dialogs.format_customs_preview(blocked)
 		})
 	}
 
-	for _, entry in ipairs(blocked) do
-		lines[#lines + 1] = managers.localization:text("lqs_import_custom_blocked_line", {
-			key = tostring(entry.key),
+	append_capped_lines(lines, blocked, function(entry)
+		return managers.localization:text("lqs_import_custom_blocked_line", {
+			key = Dialogs.item_label(entry.key),
 			id = tostring(entry.name or entry.id),
 			reason = Dialogs.format_reason(entry.reason, entry)
 		})
-	end
+	end)
 
 	return table.concat(lines, "\n")
 end
@@ -452,22 +492,22 @@ function Dialogs.format_missing_weapons_preview(missing)
 		})
 	}
 
-	for _, entry in ipairs(missing) do
+	append_capped_lines(lines, missing, function(entry)
 		if entry.buyable then
 			local line_key = LQS.relax_requirements() and "lqs_import_missing_weapon_relax_line" or "lqs_import_missing_weapon_line"
-			lines[#lines + 1] = managers.localization:text(line_key, {
-				weapon = tostring(entry.weapon_key),
+			return managers.localization:text(line_key, {
+				weapon = Dialogs.slot_label(entry.weapon_key),
 				name = tostring(entry.name or entry.weapon_id),
 				price = LQS.Blackmarket.format_amount(entry.price)
 			})
-		else
-			lines[#lines + 1] = managers.localization:text("lqs_import_missing_weapon_locked_line", {
-				weapon = tostring(entry.weapon_key),
-				name = tostring(entry.name or entry.weapon_id),
-				reason = Dialogs.format_reason(entry.reason or "locked", entry.detail)
-			})
 		end
-	end
+
+		return managers.localization:text("lqs_import_missing_weapon_locked_line", {
+			weapon = Dialogs.slot_label(entry.weapon_key),
+			name = tostring(entry.name or entry.weapon_id),
+			reason = Dialogs.format_reason(entry.reason or "locked", entry.detail)
+		})
+	end)
 
 	return table.concat(lines, "\n")
 end
@@ -480,7 +520,7 @@ function Dialogs.format_buy_weapon_prompt(entry, slot_price)
 
 	if slot_price > 0 then
 		return managers.localization:text("lqs_import_buy_weapon_with_slot_prompt", {
-			weapon = tostring(entry.weapon_key),
+			weapon = Dialogs.slot_label(entry.weapon_key),
 			name = tostring(entry.name or entry.weapon_id),
 			weapon_price = LQS.Blackmarket.format_amount(weapon_price),
 			slot_price = LQS.Blackmarket.format_amount(slot_price),
@@ -490,7 +530,7 @@ function Dialogs.format_buy_weapon_prompt(entry, slot_price)
 	end
 
 	return managers.localization:text("lqs_import_buy_weapon_prompt", {
-		weapon = tostring(entry.weapon_key),
+		weapon = Dialogs.slot_label(entry.weapon_key),
 		name = tostring(entry.name or entry.weapon_id),
 		price = LQS.Blackmarket.format_amount(weapon_price),
 		cash = LQS.Blackmarket.format_amount(cash)
@@ -498,8 +538,9 @@ function Dialogs.format_buy_weapon_prompt(entry, slot_price)
 end
 
 function Dialogs.format_weapon_slot_full_prompt(entry)
-	return managers.localization:text("lqs_import_weapon_slot_full_prompt", {
-		weapon = tostring(entry.weapon_key),
+	local key = LQS.relax_requirements() and "lqs_import_weapon_slot_full_relax_prompt" or "lqs_import_weapon_slot_full_prompt"
+	return managers.localization:text(key, {
+		weapon = Dialogs.slot_label(entry.weapon_key),
 		name = tostring(entry.name or entry.weapon_id),
 		price = LQS.Blackmarket.format_amount(entry.price)
 	})
@@ -517,7 +558,7 @@ function Dialogs.format_missing_attachments_preview(missing)
 		})
 	}
 
-	for _, entry in ipairs(missing) do
+	append_capped_lines(lines, missing, function(entry)
 		local suffix = ""
 		if entry.can_unlock_cc == false and entry.unlock_reason then
 			suffix = " [" .. Dialogs.format_reason(entry.unlock_reason, entry.detail) .. "]"
@@ -526,13 +567,13 @@ function Dialogs.format_missing_attachments_preview(missing)
 		if LQS.relax_requirements() and entry.can_unlock_cc then
 			line_key = "lqs_import_missing_attachment_relax_line"
 		end
-		lines[#lines + 1] = managers.localization:text(line_key, {
-			weapon = tostring(entry.weapon_key),
+		return managers.localization:text(line_key, {
+			weapon = Dialogs.slot_label(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
 			cc = LQS.Blackmarket.format_amount(entry.cc_price),
 			cash = LQS.Blackmarket.format_amount(entry.cash_price or entry.price)
 		}) .. suffix
-	end
+	end)
 
 	return table.concat(lines, "\n")
 end
@@ -551,7 +592,7 @@ function Dialogs.format_unlock_attachments_prompt(missing)
 
 	for _, entry in ipairs(missing) do
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cc_line", {
-			weapon = tostring(entry.weapon_key),
+			weapon = Dialogs.slot_label(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
 			cc = LQS.Blackmarket.format_amount(entry.cc_price)
 		})
@@ -578,7 +619,7 @@ function Dialogs.format_install_attachments_prompt(missing)
 
 	for _, entry in ipairs(missing) do
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cash_line", {
-			weapon = tostring(entry.weapon_key),
+			weapon = Dialogs.slot_label(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
 			cash = LQS.Blackmarket.format_amount(entry.cash_price or entry.price)
 		})
@@ -605,7 +646,7 @@ function Dialogs.format_partial_unlock_prompt(all_entries, affordable, coins, pa
 	lines[#lines + 1] = managers.localization:text("lqs_import_partial_list_header")
 	for _, entry in ipairs(affordable or {}) do
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cc_line", {
-			weapon = tostring(entry.weapon_key),
+			weapon = Dialogs.slot_label(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
 			cc = LQS.Blackmarket.format_amount(entry.cc_price)
 		})
@@ -628,7 +669,7 @@ function Dialogs.format_partial_install_prompt(all_entries, affordable, cash, pa
 	lines[#lines + 1] = managers.localization:text("lqs_import_partial_list_header")
 	for _, entry in ipairs(affordable or {}) do
 		lines[#lines + 1] = managers.localization:text("lqs_import_missing_attachment_cash_line", {
-			weapon = tostring(entry.weapon_key),
+			weapon = Dialogs.slot_label(entry.weapon_key),
 			name = tostring(entry.name or entry.part_id),
 			cash = LQS.Blackmarket.format_amount(entry.cash_price or entry.price)
 		})

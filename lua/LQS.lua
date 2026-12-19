@@ -2,7 +2,7 @@ _G.LQS = _G.LQS or {}
 
 LQS.path = LQS.path or ModPath
 LQS.save_path = SavePath .. "loadout_quick_share.json"
-LQS.version = "0.9.3"
+LQS.version = "0.9.4"
 LQS.settings = LQS.settings or {}
 
 function LQS.relax_requirements()
